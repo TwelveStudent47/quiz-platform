@@ -1,13 +1,13 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CreateQuizView from '../components/quiz/CreateQuizView';
 import { compressImage } from '../utils/image';
-import { mockApi, dbQuestion, knownBug, withToasts } from './testUtils';
+import { mockApi, dbQuestion, withToasts, answerDialog } from './testUtils';
 
 const type = (placeholder, value) => fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
 const drawerSave = () => fireEvent.click(screen.getByRole('button', { name: 'Mentés' }));
 
 async function addQuestion(text, questionType) {
-  fireEvent.click(screen.getByTitle('Új kérdés hozzáadása'));
+  fireEvent.click(screen.queryByText('Kérdés írása kézzel') || screen.getByText('Új kérdés'));
   await screen.findByText('Kérdés szerkesztése');
   type(/Írd ide a kérdést/, text);
   if (questionType) {
@@ -19,7 +19,7 @@ function setup(props = {}, routes = {}) {
   const api = mockApi({ 'POST /api/create-quiz': { success: true, quizId: 1 }, 'PUT /api/quizzes/5': {}, ...routes });
   const onCreateSuccess = jest.fn();
   render(withToasts(<CreateQuizView onCreateSuccess={onCreateSuccess} {...props} />));
-  const save = async (label = 'Teszt Mentése') => {
+  const save = async (label = 'Teszt mentése') => {
     fireEvent.click(screen.getByText(label));
     await waitFor(() => expect(onCreateSuccess).toHaveBeenCalled());
     return api.calls.at(-1).body;
@@ -29,9 +29,8 @@ function setup(props = {}, routes = {}) {
 
 test('új kvíz elkészítése az űrlaptól a mentésig', async () => {
   const { save } = setup();
-  expect(screen.getByText('Teszt Mentése')).toBeDisabled();
-  type('JavaScript Alapok', ' Földrajz ');
-  fireEvent.click(screen.getByLabelText(/Időzített teszt/));
+  type('pl. Másodfokú egyenletek', ' Földrajz ');
+  fireEvent.click(screen.getByLabelText(/Időkorlát/));
   await addQuestion('Főváros?');
   ['Pécs', 'Budapest', 'Győr', 'Eger'].forEach((option, i) => type(`Válasz ${i + 1}`, option));
   fireEvent.click(screen.getAllByRole('radio')[1]);
@@ -46,12 +45,32 @@ test('új kvíz elkészítése az űrlaptól a mentésig', async () => {
 
 test('hiányos kérdéssel nem menthető', async () => {
   const { api } = setup();
-  type('JavaScript Alapok', 'Cím');
+  type('pl. Másodfokú egyenletek', 'Cím');
   await addQuestion('Üres válaszok');
   drawerSave();
-  fireEvent.click(screen.getByText('Teszt Mentése'));
-  expect(await screen.findByText('Legalább egy teljes kérdést ki kell tölteni!')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Teszt mentése'));
+  expect(await screen.findByText(/^Hiányos kérdés: 1\./)).toBeInTheDocument();
+  expect(screen.getByText('Hiányos: van üres válaszlehetőség')).toBeInTheDocument();
   expect(api.find('POST', '/api/create-quiz')).toBeUndefined();
+});
+
+test('egy hiányos kérdés is megállítja a mentést, nem marad ki szó nélkül', async () => {
+  const { api } = setup({ editQuiz: { isNew: true, quiz: { title: 'X' }, questions: [
+    { type: 'essay', text: 'Jó', data: {} }, { type: 'numeric', text: 'Megoldás nélküli', data: {} }
+  ] } });
+  fireEvent.click(screen.getByText('Teszt mentése'));
+  expect(await screen.findByText(/^Hiányos kérdés: 2\./)).toBeInTheDocument();
+  expect(api.find('POST', '/api/create-quiz')).toBeUndefined();
+});
+
+test('a szerkesztőpanel bezárása rákérdez a módosításokra, és elvetéskor nem ment', async () => {
+  setup({ editQuiz: { isNew: true, quiz: { title: 'X' }, questions: [{ type: 'essay', text: 'Eredeti', data: {} }] } });
+  fireEvent.click(screen.getByText('Eredeti'));
+  type(/Írd ide a kérdést/, 'Átírt');
+  fireEvent.click(screen.getByLabelText('Bezárás'));
+  await answerDialog('Elvetés');
+  await waitFor(() => expect(screen.queryByText('Kérdés szerkesztése')).toBeNull());
+  expect(screen.getByText('Eredeti')).toBeInTheDocument();
 });
 
 test('meglévő kvíz szerkesztése', async () => {
@@ -59,8 +78,8 @@ test('meglévő kvíz szerkesztése', async () => {
     quiz: { id: 5, title: 'Régi', topic: 'T', description: '', time_limit: 15 },
     questions: [dbQuestion(1, 'true_false', { correctAnswer: true }, { explanation: 'E' })]
   } });
-  type('JavaScript Alapok', 'Új');
-  const body = await save('Teszt Frissítése');
+  type('pl. Másodfokú egyenletek', 'Új');
+  const body = await save();
   expect(api.calls.at(-1)).toMatchObject({ method: 'PUT', path: '/api/quizzes/5' });
   expect(body).toMatchObject({ title: 'Új', time_limit: 15 });
   expect(body.questions[0]).toMatchObject({ type: 'true_false', data: { correctAnswer: true }, explanation: 'E' });
@@ -79,14 +98,14 @@ test('sikertelen mentésnél a szerkesztő nyitva marad, hibaüzenettel', async 
     { editQuiz: { isNew: true, quiz: { title: 'X' }, questions: [{ type: 'essay', text: 'K', data: {} }] } },
     { 'POST /api/create-quiz': { __status: 500, message: 'Szerverhiba' } }
   );
-  fireEvent.click(screen.getByText('Teszt Mentése'));
+  fireEvent.click(screen.getByText('Teszt mentése'));
   expect(await screen.findByText(/Szerverhiba/)).toBeInTheDocument();
   expect(onCreateSuccess).not.toHaveBeenCalled();
 });
 
 test('típusváltás: a több válaszos megőrzi a válaszokat', async () => {
   const { save } = setup();
-  type('JavaScript Alapok', 'Cím');
+  type('pl. Másodfokú egyenletek', 'Cím');
   await addQuestion('K');
   ['a', 'b', 'c', 'd'].forEach((option, i) => type(`Válasz ${i + 1}`, option));
   fireEvent.change(screen.getByDisplayValue('Egy válaszos'), { target: { value: 'multiple_choice' } });
@@ -128,7 +147,7 @@ describe('kép feltöltése', () => {
       await expect(compressImage(file(3 * MB))).resolves.toBe('data:image/jpeg;base64,kicsi');
       expect(ctx.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 800, 450);
       const { save } = setup();
-      type('JavaScript Alapok', 'Cím');
+      type('pl. Másodfokú egyenletek', 'Cím');
       await addQuestion('Képes', 'essay');
       fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [file(3 * MB)] } });
       expect(await screen.findByAltText('Preview')).toBeInTheDocument();
@@ -170,9 +189,9 @@ test('pár törlésekor a megoldókulcs követi a maradék párokat', async () =
   expect(data.correctPairs).toEqual({ 0: 1, 1: 0, 2: 2 });
 });
 
-knownBug('a kitöltendő típusra váltott kérdésben van kitölthető hely', async () => {
+test('a kitöltendő típusra váltott kérdésben van kitölthető hely', async () => {
   const { save } = setup();
-  type('JavaScript Alapok', 'Cím');
+  type('pl. Másodfokú egyenletek', 'Cím');
   await addQuestion('A főváros neve');
   ['a', 'b', 'c', 'd'].forEach((option, i) => type(`Válasz ${i + 1}`, option));
   fireEvent.change(screen.getByDisplayValue('Egy válaszos'), { target: { value: 'cloze' } });
@@ -180,7 +199,7 @@ knownBug('a kitöltendő típusra váltott kérdésben van kitölthető hely', a
   expect((await save()).questions[0].data.text).toContain('{0}');
 });
 
-knownBug('válasz törlésekor a helyes válasz jelölése nem mutathat a semmibe', async () => {
+test('válasz törlésekor a helyes válasz jelölése nem mutathat a semmibe', async () => {
   const { save } = setup({ editQuiz: { isNew: true, quiz: { title: 'X' }, questions: [
     { type: 'single_choice', text: 'Törlős', data: { options: ['a', 'b', 'c'], correctIndex: 2 } }
   ] } });
@@ -189,11 +208,11 @@ knownBug('válasz törlésekor a helyes válasz jelölése nem mutathat a semmib
   fireEvent.click(minus);
   drawerSave();
   const { data } = (await save()).questions[0];
-  if (data.options.length !== 2) return;
+  expect(data.options).toHaveLength(2);
   expect(data.correctIndex).toBeLessThan(2);
 });
 
-knownBug('a Moodle-export nem hagyhatja ki szó nélkül a kitöltendő és esszé kérdéseket', async () => {
+test('a Moodle-export nem hagyhatja ki szó nélkül a kitöltendő és esszé kérdéseket', async () => {
   let exported;
   URL.createObjectURL = blob => { exported = blob; return 'blob:x'; };
   URL.revokeObjectURL = () => {};
@@ -201,14 +220,14 @@ knownBug('a Moodle-export nem hagyhatja ki szó nélkül a kitöltendő és essz
   setup({ editQuiz: { isNew: true, quiz: { title: 'X' }, questions: [
     { type: 'numeric', text: 'N', data: { correctAnswer: 1 } }, { type: 'essay', text: 'E', data: {} }
   ] } });
-  fireEvent.click(screen.getByText('Moodle XML Export'));
+  fireEvent.click(screen.getByText('Moodle-export'));
   const xml = await new Promise(resolve => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.readAsText(exported);
   });
-  if (!xml.includes('type="numerical"')) return;
-  expect(xml).toContain('type="essay"');
+  expect(xml).toContain('type="numerical"');
+  expect(await screen.findByText(/1 kérdés kimaradt/)).toBeInTheDocument();
 });
 
 test('kérdés törlése a szerkesztőpanelből nem omlasztja össze az oldalt', async () => {
@@ -219,6 +238,7 @@ test('kérdés törlése a szerkesztőpanelből nem omlasztja össze az oldalt',
   const buttons = screen.getAllByRole('button');
   const saveIndex = buttons.findIndex(b => b.textContent.trim() === 'Mentés');
   fireEvent.click(buttons[saveIndex + 1]);
+  await answerDialog('Törlés');
+  await waitFor(() => expect(screen.queryByText('Második')).toBeNull());
   expect(screen.getByText('Első')).toBeInTheDocument();
-  expect(screen.queryByText('Második')).toBeNull();
 });

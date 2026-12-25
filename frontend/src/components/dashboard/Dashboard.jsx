@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Card, { CardBody } from '../common/Card';
-import { List, Settings } from 'lucide-react';
+import { Settings } from 'lucide-react';
 import Button from '../common/Button';
 import SearchBar from '../common/SearchBar';
 import QuizList from '../quiz/QuizList';
@@ -18,7 +18,8 @@ const Dashboard = ({
   onDeleteQuiz,
   onViewAllQuizzes,
   onViewAllResults,
-  onEditQuiz
+  onEditQuiz,
+  onCreateQuiz
 }) => {
   const [showSettings, setShowSettings] = useState(false);
   const [preferences, setPreferences] = useState({ showTopicStats: false });
@@ -38,40 +39,20 @@ const Dashboard = ({
   }, []);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header with "View All" button */}
       <Card>
         <CardBody className="p-4 sm:p-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 mb-4">
-            <div className="flex-1">
-              <h2 className="text-xl sm:text-2xl font-bold text-gray-800 dark:text-white transition-colors">
-                Dashboard
-              </h2>
-              <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-1 transition-colors">
-                Elérhető tesztek és eredmények
-              </p>
-            </div>
-            <div className="flex gap-2 w-full sm:w-auto">
-              <Button
-                onClick={() => setShowSettings(true)}
-                variant="secondary"
-                size="md"
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2"
-              >
-                <Settings className="w-4 h-4" />
-              </Button>
-              <Button
-                onClick={onViewAllQuizzes}
-                variant="secondary"
-                size="md"
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2"
-              >
-                <List className="w-4 h-4" />
-                Összes Teszt
-              </Button>
-            </div>
+          <div className="flex items-center justify-between gap-4 mb-4">
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-800 dark:text-white transition-colors">
+              Kezdőlap
+            </h1>
+            <Button onClick={() => setShowSettings(true)} variant="ghost" size="sm" className="gap-2">
+              <Settings className="w-5 h-5" />
+              Beállítások
+            </Button>
           </div>
-          
+
           <SearchBar
             value={searchTerm}
             onChange={onSearch}
@@ -80,8 +61,6 @@ const Dashboard = ({
         </CardBody>
       </Card>
 
-      {(preferences.showTopicStats ?? false) && <TopicStats />}
-
       <SettingsModal 
         isOpen={showSettings} 
         onClose={() => setShowSettings(false)}
@@ -89,7 +68,7 @@ const Dashboard = ({
         onUpdate={setPreferences}
       />
 
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="grid lg:grid-cols-2 gap-4 sm:gap-6 items-start">
         <QuizList
           quizzes={quizzes}
           history={history}
@@ -97,6 +76,8 @@ const Dashboard = ({
           onStartQuiz={onStartQuiz}
           onDeleteQuiz={onDeleteQuiz}
           onEditQuiz={onEditQuiz}
+          onViewAllQuizzes={onViewAllQuizzes}
+          onCreateQuiz={onCreateQuiz}
         />
         
         <RecentResults
@@ -105,6 +86,8 @@ const Dashboard = ({
           onViewAllResults={onViewAllResults}
         />
       </div>
+
+      {(preferences.showTopicStats ?? false) && <TopicStats />}
     </div>
   );
 };

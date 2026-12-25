@@ -37,3 +37,10 @@ export const calculatePercentage = (correct, total) => {
   if (total === 0) return 0;
   return Math.round((correct / total) * 100);
 };
+
+
+export const scoreColor = (percentage) => {
+  if (percentage >= 80) return 'text-green-600 dark:text-green-400';
+  if (percentage >= 50) return 'text-yellow-600 dark:text-yellow-400';
+  return 'text-red-600 dark:text-red-400';
+};

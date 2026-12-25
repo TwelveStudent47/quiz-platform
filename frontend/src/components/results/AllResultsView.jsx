@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { TrendingUp, Eye, ArrowLeft, Trophy, Target, Clock, Calendar } from 'lucide-react';
+import { TrendingUp, Eye, Trophy, Target, Clock, Calendar } from 'lucide-react';
 import Card, { CardBody } from '../common/Card';
 import Button from '../common/Button';
 import { historyAPI } from '../../services/api';
 import { toast } from '../../utils/toast';
 
-const AllResultsView = ({ onBack, onReviewAttempt }) => {
+const AllResultsView = ({ onReviewAttempt }) => {
   const [allResults, setAllResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({
@@ -105,18 +105,9 @@ const AllResultsView = ({ onBack, onReviewAttempt }) => {
       <Card>
         <CardBody className="p-4 sm:p-6">
           <div className="flex items-center gap-3 mb-4 sm:mb-6">
-            <Button
-              onClick={onBack}
-              variant="secondary"
-              size="sm"
-              className="inline-flex items-center gap-2"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Vissza
-            </Button>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-gray-800 dark:text-white transition-colors">
-                Összes Eredmény
+                Eredmények
               </h1>
               <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-1 transition-colors">
                 {allResults.length} próbálkozás összesen
@@ -155,7 +146,7 @@ const AllResultsView = ({ onBack, onReviewAttempt }) => {
                 <div className="flex items-center gap-2 mb-2">
                   <TrendingUp className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                   <span className="text-xs sm:text-sm text-blue-600 dark:text-blue-400 font-medium transition-colors">
-                    Tesztek
+                    Kitöltések
                   </span>
                 </div>
                 <div className="text-xl sm:text-2xl font-bold text-blue-600 dark:text-blue-400 transition-colors">
@@ -171,7 +162,7 @@ const AllResultsView = ({ onBack, onReviewAttempt }) => {
                   </span>
                 </div>
                 <div className="text-xl sm:text-2xl font-bold text-purple-600 dark:text-purple-400 transition-colors">
-                  {stats.totalTime}p
+                  {stats.totalTime} perc
                 </div>
               </div>
             </div>
@@ -185,7 +176,7 @@ const AllResultsView = ({ onBack, onReviewAttempt }) => {
           <CardBody className="p-8 sm:p-12 text-center">
             <TrendingUp className="w-12 h-12 sm:w-16 sm:h-16 text-gray-400 dark:text-gray-500 mx-auto mb-4" />
             <p className="text-gray-600 dark:text-gray-400 text-sm sm:text-base transition-colors">
-              Még nincs kitöltött teszt
+              Még nincs eredmény. Tölts ki egy tesztet, és itt látod majd.
             </p>
           </CardBody>
         </Card>

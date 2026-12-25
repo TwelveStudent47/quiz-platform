@@ -1,7 +1,7 @@
 import { Component } from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import QuizView from '../components/quiz/QuizView';
-import { mockApi, dbQuestion, withToasts } from './testUtils';
+import { mockApi, dbQuestion, withToasts, answerDialog } from './testUtils';
 
 // Az oldal összeomlását elkapja, hogy a teszt ellenőrizni tudja.
 class Boundary extends Component {
@@ -80,7 +80,7 @@ test('esszé: szószámlálás és korlátok jelzése', async () => {
 
 test('lapozás megőrzi a választ; üresen nem küldhető be', async () => {
   jest.spyOn(Math, 'random').mockReturnValue(0.99);
-  const { submitted } = await setup([
+  const { api } = await setup([
     dbQuestion(1, 'numeric', { unit: 'kg' }), dbQuestion(2, 'numeric', {})
   ]);
   fireEvent.click(screen.getByText('Következő'));
@@ -91,7 +91,19 @@ test('lapozás megőrzi a választ; üresen nem küldhető be', async () => {
   fireEvent.click(screen.getByText('Előző'));
   expect(screen.getByRole('spinbutton')).toHaveValue(3.5);
   fireEvent.click(screen.getByText('Következő'));
-  expect(Number((await submitted())[1])).toBe(3.5);
+  expect(screen.getByText('1 / 2 megválaszolva')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('1. kérdés, megválaszolva'));
+  expect(screen.getByRole('spinbutton')).toHaveValue(3.5);
+  fireEvent.click(screen.getByLabelText('2. kérdés, nincs megválaszolva'));
+  // Hiányos beküldésnél rákérdez
+  fireEvent.click(screen.getByText('Beküldés'));
+  expect(await screen.findByText(/1 kérdésre még nem adtál/)).toBeInTheDocument();
+  await answerDialog('Még megnézem');
+  expect(api.find('POST', '/api/submit')).toBeUndefined();
+  fireEvent.click(screen.getByText('Beküldés'));
+  await answerDialog('Beküldöm');
+  await waitFor(() => expect(api.find('POST', '/api/submit')).toBeTruthy());
+  expect(Number(api.find('POST', '/api/submit').body.answers[1])).toBe(3.5);
   Math.random.mockRestore();
 });
 
@@ -104,7 +116,7 @@ test('eredményoldal: visszanézés és visszalépés', async () => {
   expect(onSubmitted).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByText('Válaszok megtekintése'));
   expect(onReview).toHaveBeenCalledWith(RESULT);
-  fireEvent.click(screen.getByText(/Vissza a Dashboard/));
+  fireEvent.click(screen.getByText(/Vissza a kezdőlapra/));
   expect(onComplete).toHaveBeenCalled();
 });
 
@@ -130,7 +142,7 @@ test('üres kvíz megnyitása nem omlasztja össze az oldalt', async () => {
   const onComplete = jest.fn();
   render(<Boundary><QuizView quiz={quiz} onComplete={onComplete} /></Boundary>);
   expect(await screen.findByText(/még nincsenek kérdések/)).toBeInTheDocument();
-  fireEvent.click(screen.getByText(/Vissza a Dashboard/));
+  fireEvent.click(screen.getByText(/Vissza a kezdőlapra/));
   expect(onComplete).toHaveBeenCalled();
 });
 

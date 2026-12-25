@@ -155,7 +155,7 @@ const AIQuizGenerator = ({ onGenerate, onClose }) => {
                   type="text"
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  placeholder="pl. JavaScript Alapok, Biológia 9. osztály, stb."
+                  placeholder="pl. Biológia 9. osztály"
                   className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-500 transition-colors"
                   disabled={isGenerating}
                 />
@@ -184,7 +184,7 @@ const AIQuizGenerator = ({ onGenerate, onClose }) => {
                     </span>
                     <input
                       type="file"
-                      accept=".txt,.md,.doc,.docx"
+                      accept=".txt,.md"
                       onChange={handleFileUpload}
                       className="hidden"
                       disabled={isGenerating}

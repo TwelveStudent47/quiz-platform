@@ -1,9 +1,10 @@
 import React from 'react';
 import MarkdownRenderer from '../common/MarkdownRenderer';
-import { X, CheckCircle, XCircle } from 'lucide-react';
+import { X, CheckCircle, XCircle, PenLine } from 'lucide-react';
 import Card, { CardBody } from '../common/Card';
 import Button from '../common/Button';
 import ChoiceReview from './ChoiceReview';
+import { QUESTION_TYPE_LABELS } from '../../utils/questions';
 
 const ReviewView = ({ attempt, onClose }) => {
   const answers = typeof attempt.answers === 'string'
@@ -93,23 +94,10 @@ const ReviewView = ({ attempt, onClose }) => {
     }
   };
 
-  const getQuestionTypeLabel = (type) => {
-    const labels = {
-      'single_choice': 'Egy válaszos',
-      'multiple_choice': 'Több válaszos',
-      'true_false': 'Igaz/Hamis',
-      'numeric': 'Számos',
-      'matching': 'Illesztéses',
-      'cloze': 'Kitöltendő',
-      'essay': 'Esszé'
-    };
-    return labels[type] || type;
-  };
-
   return (
     <div className="max-w-4xl mx-auto">
       <Card>
-        <CardBody className="p-8">
+        <CardBody className="p-4 sm:p-8">
           {/* Header */}
           <div className="flex justify-between items-start mb-6">
             <div>
@@ -122,6 +110,7 @@ const ReviewView = ({ attempt, onClose }) => {
             </div>
             <button
               onClick={onClose}
+              aria-label="Bezárás"
               className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition"
             >
               <X className="w-6 h-6 text-gray-600 dark:text-gray-400" />
@@ -129,18 +118,18 @@ const ReviewView = ({ attempt, onClose }) => {
           </div>
 
           {/* Summary */}
-          <div className="mb-8 p-6 bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/30 dark:to-purple-900/30 rounded-lg transition-colors">
-            <div className="flex items-center justify-between">
+          <div className="mb-8 p-4 sm:p-6 bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/30 dark:to-purple-900/30 rounded-lg transition-colors">
+            <div className="grid grid-cols-3 gap-3">
               <div>
                 <p className="text-gray-600 dark:text-gray-400 text-sm transition-colors">Eredmény</p>
-                <p className="text-3xl font-bold text-indigo-600 dark:text-indigo-400 transition-colors">
+                <p className="text-2xl font-bold text-indigo-600 dark:text-indigo-400 transition-colors">
                   {Math.round(attempt.percentage)}%
                 </p>
               </div>
               <div>
-                <p className="text-gray-600 dark:text-gray-400 text-sm transition-colors">Helyes válaszok</p>
+                <p className="text-gray-600 dark:text-gray-400 text-sm transition-colors">Pontszám</p>
                 <p className="text-2xl font-semibold text-gray-800 dark:text-white transition-colors">
-                  {attempt.score} / {attempt.total_points} pont
+                  {attempt.score} / {attempt.total_points}
                 </p>
               </div>
               {attempt.time_spent && (
@@ -163,19 +152,22 @@ const ReviewView = ({ attempt, onClose }) => {
             {attempt.questions.map((question, idx) => {
               const userAnswer = answers[question.id];
               const data = question.question_data;
+              const isEssay = question.question_type === 'essay'; // kézzel kell értékelni
               const isCorrect = isAnswerCorrect(question, userAnswer);
 
               return (
                 <div
                   key={question.id}
-                  className={`p-6 rounded-lg border-2 transition-colors ${isCorrect
+                  className={`p-4 sm:p-6 rounded-lg border-2 transition-colors ${isEssay ? 'bg-gray-50 dark:bg-gray-800 border-gray-300 dark:border-gray-600' : isCorrect
                       ? 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-700'
                       : 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-700'
                     }`}
                 >
                   {/* Question header */}
                   <div className="flex items-start gap-3 mb-4">
-                    {isCorrect ? (
+                    {isEssay ? (
+                      <PenLine className="w-6 h-6 text-gray-500 dark:text-gray-400 flex-shrink-0 mt-1" />
+                    ) : isCorrect ? (
                       <CheckCircle className="w-6 h-6 text-green-500 dark:text-green-400 flex-shrink-0 mt-1" />
                     ) : (
                       <XCircle className="w-6 h-6 text-red-500 dark:text-red-400 flex-shrink-0 mt-1" />
@@ -188,35 +180,35 @@ const ReviewView = ({ attempt, onClose }) => {
                             <MarkdownRenderer content={question.question_text} />
                           )}
                           {question.question_type === 'cloze' && (
-                            <span>{question.question_text}</span>
+                            <span>Egészítsd ki a szöveget!</span>
                           )}
                         </div>
-                        <span className={`px-2 py-1 rounded text-xs font-medium ml-2 whitespace-nowrap transition-colors ${isCorrect
+                        <span className={`px-2 py-1 rounded text-xs font-medium ml-2 whitespace-nowrap transition-colors ${isEssay ? 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300' : isCorrect
                             ? 'bg-green-200 dark:bg-green-800 text-green-800 dark:text-green-200'
                             : 'bg-red-200 dark:bg-red-800 text-red-800 dark:text-red-200'
                           }`}>
-                          {question.points || 1} pont
+                          {isEssay ? `${question.points || 1} pont` : `${isCorrect ? question.points || 1 : 0} / ${question.points || 1} pont`}
                         </span>
                       </div>
                       <span className="text-xs text-gray-500 dark:text-gray-400 mt-1 inline-block transition-colors">
-                        Típus: {getQuestionTypeLabel(question.question_type)}
+                        Típus: {QUESTION_TYPE_LABELS[question.question_type]}
                       </span>
                     </div>
                   </div>
 
                   {/* Question image */}
                   {question.question_image && (
-                    <div className="mb-4 ml-9">
+                    <div className="mb-4 sm:ml-9">
                       <img
                         src={question.question_image}
-                        alt="Question"
+                        alt="A kérdéshez tartozó ábra"
                         className="w-full max-h-64 object-contain rounded-lg border border-gray-200 dark:border-gray-600"
                       />
                     </div>
                   )}
 
                   {/* Answer display based on type */}
-                  <div className="ml-9">
+                  <div className="sm:ml-9">
                     {/* Single Choice */}
                     {question.question_type === 'single_choice' && (
                       <ChoiceReview
@@ -240,7 +232,7 @@ const ReviewView = ({ attempt, onClose }) => {
                     {question.question_type === 'true_false' && (
                       <div>
                         <p className="text-sm text-gray-600 dark:text-gray-400 mb-2 transition-colors">
-                          Te válaszod:
+                          A te válaszod:
                         </p>
                         <p className={`text-lg font-semibold transition-colors ${isCorrect ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'
                           }`}>
@@ -260,11 +252,11 @@ const ReviewView = ({ attempt, onClose }) => {
                     {question.question_type === 'numeric' && (
                       <div>
                         <p className="text-sm text-gray-600 dark:text-gray-400 mb-2 transition-colors">
-                          Te válaszod:
+                          A te válaszod:
                         </p>
                         <p className={`text-lg font-semibold transition-colors ${isCorrect ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'
                           }`}>
-                          {userAnswer || 'Nincs válasz'} {data.unit || ''}
+                          {userAnswer ? `${userAnswer} ${data.unit || ''}` : 'Nincs válasz'}
                         </p>
                         {!isCorrect && (
                           <p className="text-sm text-gray-600 dark:text-gray-400 mt-2 transition-colors">
@@ -311,8 +303,8 @@ const ReviewView = ({ attempt, onClose }) => {
                             >
                               <div className="flex items-center justify-between gap-4">
                                 {/* Bal oldal + user válasz */}
-                                <div className="flex items-center gap-3 flex-1">
-                                  <span className="font-semibold text-gray-900 dark:text-white min-w-[120px] transition-colors">
+                                <div className="flex flex-wrap items-center gap-x-3 flex-1">
+                                  <span className="font-semibold text-gray-900 dark:text-white sm:min-w-[120px] transition-colors">
                                     {pair.left}
                                   </span>
                                   <span className="text-2xl text-gray-400 dark:text-gray-500">→</span>
@@ -442,7 +434,7 @@ const ReviewView = ({ attempt, onClose }) => {
                         {/* User's answer */}
                         <div className="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg border border-gray-300 dark:border-gray-600 transition-colors">
                           <p className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 transition-colors">
-                            📝 Te válaszod:
+                            📝 A te válaszod:
                           </p>
                           <div className="prose prose-sm max-w-none dark:prose-invert">
                             <p className="whitespace-pre-wrap text-gray-800 dark:text-gray-200 transition-colors">
@@ -460,7 +452,7 @@ const ReviewView = ({ attempt, onClose }) => {
                         {/* Manual grading notice */}
                         <div className="bg-yellow-50 dark:bg-yellow-900/20 p-4 rounded-lg border border-yellow-300 dark:border-yellow-700 transition-colors">
                           <p className="text-sm font-semibold text-yellow-800 dark:text-yellow-400 mb-1 transition-colors">
-                            ⏳ Manuális értékelésre vár
+                            ⏳ Kézi értékelésre vár
                           </p>
                           <p className="text-sm text-yellow-700 dark:text-yellow-500 transition-colors">
                             Ez a kérdés tanári értékelést igényel. A pontszám később kerül megadásra.
@@ -472,7 +464,7 @@ const ReviewView = ({ attempt, onClose }) => {
 
                   {/* Explanation */}
                   {question.explanation && (
-                    <div className="ml-9 mt-4 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg transition-colors">
+                    <div className="sm:ml-9 mt-4 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg transition-colors">
                       <p className="text-sm font-semibold text-blue-900 dark:text-blue-300 mb-1 transition-colors">
                         💡 Magyarázat:
                       </p>
@@ -494,7 +486,7 @@ const ReviewView = ({ attempt, onClose }) => {
               size="lg"
               className="w-full"
             >
-              Vissza a Dashboard-ra
+              Vissza a kezdőlapra
             </Button>
           </div>
         </CardBody>

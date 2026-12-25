@@ -29,7 +29,7 @@ test('a modális ablak Escape-re záródik, zárva nem látszik', () => {
 test('sötét mód: váltás és megjegyzés', () => {
   render(<ThemeProvider><DarkModeToggle /></ThemeProvider>);
   expect(document.documentElement).not.toHaveClass('dark');
-  fireEvent.click(screen.getByLabelText('Toggle dark mode'));
+  fireEvent.click(screen.getByLabelText('Sötét mód'));
   expect(document.documentElement).toHaveClass('dark');
   expect(localStorage.getItem('darkMode')).toBe('true');
 });

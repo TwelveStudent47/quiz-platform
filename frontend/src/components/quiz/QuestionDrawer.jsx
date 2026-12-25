@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, Save, Image as ImageIcon, Trash2, HelpCircle } from 'lucide-react';
 import Button from '../common/Button';
 import SingleChoiceEditor from './creator/SingleChoiceEditor';
@@ -12,6 +12,8 @@ import MarkdownRenderer from '../common/MarkdownRenderer';
 import Modal from '../common/Modal';
 import MarkdownCheatSheet from '../common/MarkdownCheatSheet';
 import { compressImage } from '../../utils/image';
+import { confirmDialog } from '../../utils/confirm';
+import { QUESTION_TYPE_LABELS } from '../../utils/questions';
 import { toast } from '../../utils/toast';
 
 const QuestionDrawer = ({
@@ -31,13 +33,10 @@ const QuestionDrawer = ({
   removeMatchingPair,
   updateMatchingPair
 }) => {
-  const [localQuestion, setLocalQuestion] = useState(question);
+  // Másolaton dolgozik, így a Mégse tényleg eldobja a módosításokat
+  const [localQuestion, setLocalQuestion] = useState(() => JSON.parse(JSON.stringify(question)));
   const [showPreview, setShowPreview] = useState(false);
   const [showCheatSheet, setShowCheatSheet] = useState(false);
-
-  useEffect(() => {
-    setLocalQuestion(question);
-  }, [question]);
 
   const handleLocalUpdate = (field, value) => {
     setLocalQuestion({ ...localQuestion, [field]: value });
@@ -64,6 +63,16 @@ const QuestionDrawer = ({
     } catch (err) {
       toast.error(err.message);
     }
+  };
+
+  const requestClose = async () => {
+    const changed = JSON.stringify(localQuestion) !== JSON.stringify(question);
+    if (!changed || await confirmDialog({
+      title: 'Elveted a módosításokat?',
+      message: 'A kérdésen végzett változtatások elvesznek.',
+      confirmLabel: 'Elvetés',
+      danger: true
+    })) onClose();
   };
 
   const handleSave = () => {
@@ -336,6 +345,13 @@ const QuestionDrawer = ({
       };
     }
 
+    // A szövegben jelölni kell az üres helyet, különben nem lehetne kitölteni
+    if (newType === 'cloze' && !newData.text.includes('{0}')) {
+      newData.text = newData.text.includes('_____')
+        ? newData.text.replace('_____', '{0}')
+        : `${newData.text} {0}`;
+    }
+
     // ========================================
     // FRISSÍTÉS
     // ========================================
@@ -365,7 +381,7 @@ const QuestionDrawer = ({
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/50 z-40 transition-opacity"
-        onClick={onClose}
+        onClick={requestClose}
       />
 
       {/* Drawer */}
@@ -381,18 +397,13 @@ const QuestionDrawer = ({
                 Kérdés szerkesztése
               </h2>
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                {localQuestion.type === 'single_choice' && 'Egy válaszos'}
-                {localQuestion.type === 'multiple_choice' && 'Több válaszos'}
-                {localQuestion.type === 'true_false' && 'Igaz/Hamis'}
-                {localQuestion.type === 'numeric' && 'Számos'}
-                {localQuestion.type === 'matching' && 'Illesztéses'}
-                {localQuestion.type === 'cloze' && 'Kitöltendő'}
-                {localQuestion.type === 'essay' && 'Esszé'}
+                {QUESTION_TYPE_LABELS[localQuestion.type]}
               </p>
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={requestClose}
+            aria-label="Bezárás"
             className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition"
           >
             <X className="w-6 h-6 text-gray-600 dark:text-gray-400" />
@@ -573,9 +584,9 @@ const QuestionDrawer = ({
                   }}
                   removeOption={() => {
                     if (localQuestion.data.options.length > 2) {
-                      const newOptions = [...localQuestion.data.options];
-                      newOptions.pop();
-                      handleLocalDataUpdate('options', newOptions);
+                      const options = localQuestion.data.options.slice(0, -1);
+                      const correctIndex = Math.min(localQuestion.data.correctIndex, options.length - 1);
+                      setLocalQuestion({ ...localQuestion, data: { ...localQuestion.data, options, correctIndex } });
                     }
                   }}
                   pasteFromClipboard={(options) => {
@@ -606,9 +617,9 @@ const QuestionDrawer = ({
                   }}
                   removeOption={() => {
                     if (localQuestion.data.options.length > 2) {
-                      const newOptions = [...localQuestion.data.options];
-                      newOptions.pop();
-                      handleLocalDataUpdate('options', newOptions);
+                      const options = localQuestion.data.options.slice(0, -1);
+                      const correctIndices = (localQuestion.data.correctIndices || []).filter(i => i < options.length);
+                      setLocalQuestion({ ...localQuestion, data: { ...localQuestion.data, options, correctIndices } });
                     }
                   }}
                   toggleMultipleChoice={(idx, optIdx) => {
@@ -700,8 +711,8 @@ const QuestionDrawer = ({
         </div>
 
         {/* Footer - Actions */}
-        <div className="border-t border-gray-200 dark:border-gray-700 p-4 sm:p-6 bg-gray-50 dark:bg-gray-800/50">
-          <div className="flex flex-col sm:flex-row gap-3 max-w-3xl mx-auto">
+        <div className="border-t border-gray-200 dark:border-gray-700 p-3 sm:p-4 bg-gray-50 dark:bg-gray-800/50">
+          <div className="flex gap-2 sm:gap-3 max-w-3xl mx-auto">
             <Button
               onClick={handleSave}
               variant="primary"
@@ -714,12 +725,8 @@ const QuestionDrawer = ({
 
             {onDelete && (
               <Button
-                onClick={() => {
-                  if (window.confirm('Biztosan törölni akarod ezt a kérdést?')) {
-                    onDelete();
-                    onClose();
-                  }
-                }}
+                onClick={onDelete}
+                aria-label="Kérdés törlése"
                 variant="danger"
                 size="lg"
                 className="sm:w-auto"
@@ -729,7 +736,7 @@ const QuestionDrawer = ({
             )}
 
             <Button
-              onClick={onClose}
+              onClick={requestClose}
               variant="secondary"
               size="lg"
               className="sm:w-auto"

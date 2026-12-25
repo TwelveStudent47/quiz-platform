@@ -1,3 +1,5 @@
+import { screen, within, fireEvent } from '@testing-library/react';
+import ConfirmDialog from '../components/common/ConfirmDialog';
 import ToastContainer from '../components/common/ToastContainer';
 
 // Ál-backend: a kulcs "METÓDUS /útvonal", az érték a válasz vagy egy (body) => válasz függvény.
@@ -39,5 +41,9 @@ export const dbQuestion = (id, question_type, question_data, extra = {}) => ({
   id, question_type, question_data, question_text: `${question_type} kérdés`, points: 1, explanation: null, ...extra
 });
 
-// A komponens az értesítésekkel együtt
-export const withToasts = ui => <>{ui}<ToastContainer /></>;
+// A komponens az értesítésekkel és a megerősítő ablakkal együtt
+export const withToasts = ui => <>{ui}<ConfirmDialog /><ToastContainer /></>;
+
+// Válasz a megerősítő ablakban
+export const answerDialog = async label =>
+  fireEvent.click(within(await screen.findByRole('dialog')).getByText(label));

@@ -3,7 +3,7 @@ const express = require('express');
 const router = express.Router();
 const Anthropic = require('@anthropic-ai/sdk');
 require('dotenv').config();
-const { checkAIQuota, logAIUsage, getAIUsageStats } = require('../middleware/aiUsageLimit');
+const { reserveAIQuota, refundAIQuota, logAIUsage, getAIUsageStats } = require('../middleware/aiUsageLimit');
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY
@@ -25,22 +25,28 @@ const TYPE_LABELS = {
   'essay': 'Esszé'
 };
 
-// Generate quiz with Claude AI
-router.post('/generate-quiz', isAuthenticated, checkAIQuota, async (req, res) => {
+const validateGenerationRequest = (req, res, next) => {
+  const { topic, documentation, questionCount, questionTypes } = req.body;
+
+  if (!topic || !questionCount || !questionTypes || questionTypes.length === 0) {
+    return res.status(400).json({ error: 'Missing required fields' });
+  }
+
+  if (!Number.isInteger(questionCount) || questionCount < 1 || questionCount > 50) {
+    return res.status(400).json({ error: 'questionCount must be an integer between 1 and 50' });
+  }
+
+  if (documentation && documentation.length > 20000) {
+    return res.status(400).json({ error: 'documentation must not exceed 20000 characters' });
+  }
+
+  next();
+};
+
+// Generate quiz with Claude AI. The quota is reserved only for valid requests
+router.post('/generate-quiz', isAuthenticated, validateGenerationRequest, reserveAIQuota, async (req, res) => {
   try {
     const { topic, documentation, questionCount, difficulty, questionTypes } = req.body;
-
-    if (!topic || !questionCount || !questionTypes || questionTypes.length === 0) {
-      return res.status(400).json({ error: 'Missing required fields' });
-    }
-
-    if (!Number.isInteger(questionCount) || questionCount < 1 || questionCount > 50) {
-      return res.status(400).json({ error: 'questionCount must be an integer between 1 and 50' });
-    }
-
-    if (documentation && documentation.length > 20000) {
-      return res.status(400).json({ error: 'documentation must not exceed 20000 characters' });
-    }
 
     console.log('🤖 AI Quiz Generation requested:', {
       topic,
@@ -90,6 +96,7 @@ router.post('/generate-quiz', isAuthenticated, checkAIQuota, async (req, res) =>
 
   } catch (err) {
     console.error('❌ AI Generation error:', err);
+    await refundAIQuota(req.user.id);
     res.status(500).json({ error: 'AI generation failed' });
   }
 });

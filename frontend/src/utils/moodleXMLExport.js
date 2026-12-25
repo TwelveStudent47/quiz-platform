@@ -132,10 +132,10 @@ function generateTrueFalse(q) {
   xml += '    </questiontext>\n';
   xml += `    <defaultgrade>${q.points || 1}</defaultgrade>\n`;
   xml += `    <answer fraction="${q.data.correctAnswer ? '100' : '0'}" format="moodle_auto_format">\n`;
-  xml += `      <text>${q.data.correctAnswer ? 'true' : 'false'}</text>\n`;
+  xml += `      <text>true</text>\n`;
   xml += '    </answer>\n';
   xml += `    <answer fraction="${q.data.correctAnswer ? '0' : '100'}" format="moodle_auto_format">\n`;
-  xml += `      <text>${q.data.correctAnswer ? 'false' : 'true'}</text>\n`;
+  xml += `      <text>false</text>\n`;
   xml += '    </answer>\n';
 
   if (q.explanation) {

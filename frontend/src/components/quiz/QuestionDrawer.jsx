@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, Save, Image as ImageIcon, Trash2, HelpCircle } from 'lucide-react';
 import Button from '../common/Button';
 import SingleChoiceEditor from './creator/SingleChoiceEditor';
@@ -11,6 +11,10 @@ import EssayEditor from './creator/EssayEditor';
 import MarkdownRenderer from '../common/MarkdownRenderer';
 import Modal from '../common/Modal';
 import MarkdownCheatSheet from '../common/MarkdownCheatSheet';
+import { compressImage } from '../../utils/image';
+import { confirmDialog } from '../../utils/confirm';
+import { QUESTION_TYPE_LABELS } from '../../utils/questions';
+import { toast } from '../../utils/toast';
 
 const QuestionDrawer = ({
   isOpen,
@@ -27,16 +31,12 @@ const QuestionDrawer = ({
   toggleMultipleChoice,
   addMatchingPair,
   removeMatchingPair,
-  updateMatchingPair,
-  handleImageUpload
+  updateMatchingPair
 }) => {
-  const [localQuestion, setLocalQuestion] = useState(question);
+  // Másolaton dolgozik, így a Mégse tényleg eldobja a módosításokat
+  const [localQuestion, setLocalQuestion] = useState(() => JSON.parse(JSON.stringify(question)));
   const [showPreview, setShowPreview] = useState(false);
   const [showCheatSheet, setShowCheatSheet] = useState(false);
-
-  useEffect(() => {
-    setLocalQuestion(question);
-  }, [question]);
 
   const handleLocalUpdate = (field, value) => {
     setLocalQuestion({ ...localQuestion, [field]: value });
@@ -47,6 +47,32 @@ const QuestionDrawer = ({
       ...localQuestion,
       data: { ...localQuestion.data, [field]: value }
     });
+  };
+
+  // A párok és a megoldókulcs (bal sorszám → jobb sorszám) mindig együtt változik
+  const updatePairs = (pairs, correctPairs) => {
+    setLocalQuestion({ ...localQuestion, data: { ...localQuestion.data, pairs, correctPairs } });
+  };
+
+  const correctPairOf = (index) => localQuestion.data.correctPairs?.[index] ?? index;
+
+  const handleImageSelect = async (file) => {
+    try {
+      const image = await compressImage(file);
+      setLocalQuestion(prev => ({ ...prev, image }));
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  const requestClose = async () => {
+    const changed = JSON.stringify(localQuestion) !== JSON.stringify(question);
+    if (!changed || await confirmDialog({
+      title: 'Elveted a módosításokat?',
+      message: 'A kérdésen végzett változtatások elvesznek.',
+      confirmLabel: 'Elvetés',
+      danger: true
+    })) onClose();
   };
 
   const handleSave = () => {
@@ -319,6 +345,13 @@ const QuestionDrawer = ({
       };
     }
 
+    // A szövegben jelölni kell az üres helyet, különben nem lehetne kitölteni
+    if (newType === 'cloze' && !newData.text.includes('{0}')) {
+      newData.text = newData.text.includes('_____')
+        ? newData.text.replace('_____', '{0}')
+        : `${newData.text} {0}`;
+    }
+
     // ========================================
     // FRISSÍTÉS
     // ========================================
@@ -348,7 +381,7 @@ const QuestionDrawer = ({
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/50 z-40 transition-opacity"
-        onClick={onClose}
+        onClick={requestClose}
       />
 
       {/* Drawer */}
@@ -364,18 +397,13 @@ const QuestionDrawer = ({
                 Kérdés szerkesztése
               </h2>
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                {localQuestion.type === 'single_choice' && 'Egy válaszos'}
-                {localQuestion.type === 'multiple_choice' && 'Több válaszos'}
-                {localQuestion.type === 'true_false' && 'Igaz/Hamis'}
-                {localQuestion.type === 'numeric' && 'Számos'}
-                {localQuestion.type === 'matching' && 'Illesztéses'}
-                {localQuestion.type === 'cloze' && 'Kitöltendő'}
-                {localQuestion.type === 'essay' && 'Esszé'}
+                {QUESTION_TYPE_LABELS[localQuestion.type]}
               </p>
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={requestClose}
+            aria-label="Bezárás"
             className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition"
           >
             <X className="w-6 h-6 text-gray-600 dark:text-gray-400" />
@@ -482,15 +510,9 @@ const QuestionDrawer = ({
                     type="file"
                     accept="image/*"
                     onChange={(e) => {
-                      handleImageUpload(questionIndex, e);
-                      // Update local state after upload
-                      const reader = new FileReader();
-                      reader.onloadend = () => {
-                        handleLocalUpdate('image', reader.result);
-                      };
-                      if (e.target.files[0]) {
-                        reader.readAsDataURL(e.target.files[0]);
-                      }
+                      const file = e.target.files[0];
+                      e.target.value = ''; // ugyanaz a fájl újra kiválasztható legyen
+                      if (file) handleImageSelect(file);
                     }}
                     className="hidden"
                   />
@@ -508,7 +530,7 @@ const QuestionDrawer = ({
                 <img
                   src={localQuestion.image}
                   alt="Preview"
-                  className="mt-3 w-full h-32 object-cover rounded-lg border border-gray-200 dark:border-gray-600"
+                  className="mt-3 w-full max-h-64 object-contain rounded-lg border border-gray-200 dark:border-gray-600"
                 />
               )}
             </div>
@@ -562,9 +584,9 @@ const QuestionDrawer = ({
                   }}
                   removeOption={() => {
                     if (localQuestion.data.options.length > 2) {
-                      const newOptions = [...localQuestion.data.options];
-                      newOptions.pop();
-                      handleLocalDataUpdate('options', newOptions);
+                      const options = localQuestion.data.options.slice(0, -1);
+                      const correctIndex = Math.min(localQuestion.data.correctIndex, options.length - 1);
+                      setLocalQuestion({ ...localQuestion, data: { ...localQuestion.data, options, correctIndex } });
                     }
                   }}
                   pasteFromClipboard={(options) => {
@@ -595,9 +617,9 @@ const QuestionDrawer = ({
                   }}
                   removeOption={() => {
                     if (localQuestion.data.options.length > 2) {
-                      const newOptions = [...localQuestion.data.options];
-                      newOptions.pop();
-                      handleLocalDataUpdate('options', newOptions);
+                      const options = localQuestion.data.options.slice(0, -1);
+                      const correctIndices = (localQuestion.data.correctIndices || []).filter(i => i < options.length);
+                      setLocalQuestion({ ...localQuestion, data: { ...localQuestion.data, options, correctIndices } });
                     }
                   }}
                   toggleMultipleChoice={(idx, optIdx) => {
@@ -643,14 +665,22 @@ const QuestionDrawer = ({
                   qIndex={questionIndex}
                   updateQuestionData={(idx, field, value) => handleLocalDataUpdate(field, value)}
                   addMatchingPair={() => {
-                    const newPairs = [...localQuestion.data.pairs, { left: '', right: '' }];
-                    handleLocalDataUpdate('pairs', newPairs);
+                    const { pairs } = localQuestion.data;
+                    const correctPairs = Object.fromEntries(pairs.map((_, i) => [i, correctPairOf(i)]));
+                    updatePairs([...pairs, { left: '', right: '' }], { ...correctPairs, [pairs.length]: pairs.length });
                   }}
                   removeMatchingPair={(idx, pairIdx) => {
                     if (localQuestion.data.pairs.length > 2) {
-                      const newPairs = [...localQuestion.data.pairs];
-                      newPairs.splice(pairIdx, 1);
-                      handleLocalDataUpdate('pairs', newPairs);
+                      const { pairs } = localQuestion.data;
+                      const correctPairs = {};
+                      pairs.forEach((_, i) => {
+                        if (i === pairIdx) return;
+                        const left = i > pairIdx ? i - 1 : i;
+                        const right = correctPairOf(i);
+                        // Ha épp a hozzá tartozó jobb oldal törlődött, a saját sorának párja lesz a helyes
+                        correctPairs[left] = right === pairIdx ? left : right > pairIdx ? right - 1 : right;
+                      });
+                      updatePairs(pairs.filter((_, i) => i !== pairIdx), correctPairs);
                     }
                   }}
                   updateMatchingPair={(idx, pairIdx, side, value) => {
@@ -681,8 +711,8 @@ const QuestionDrawer = ({
         </div>
 
         {/* Footer - Actions */}
-        <div className="border-t border-gray-200 dark:border-gray-700 p-4 sm:p-6 bg-gray-50 dark:bg-gray-800/50">
-          <div className="flex flex-col sm:flex-row gap-3 max-w-3xl mx-auto">
+        <div className="border-t border-gray-200 dark:border-gray-700 p-3 sm:p-4 bg-gray-50 dark:bg-gray-800/50">
+          <div className="flex gap-2 sm:gap-3 max-w-3xl mx-auto">
             <Button
               onClick={handleSave}
               variant="primary"
@@ -695,12 +725,8 @@ const QuestionDrawer = ({
 
             {onDelete && (
               <Button
-                onClick={() => {
-                  if (window.confirm('Biztosan törölni akarod ezt a kérdést?')) {
-                    onDelete();
-                    onClose();
-                  }
-                }}
+                onClick={onDelete}
+                aria-label="Kérdés törlése"
                 variant="danger"
                 size="lg"
                 className="sm:w-auto"
@@ -710,7 +736,7 @@ const QuestionDrawer = ({
             )}
 
             <Button
-              onClick={onClose}
+              onClick={requestClose}
               variant="secondary"
               size="lg"
               className="sm:w-auto"

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Sparkles, AlertCircle, Check } from 'lucide-react';
 import { apiFetch, API_URL } from '../../utils/constants';
+import { toast } from '../../utils/toast';
 
 const AIUsageIndicator = ({ inline = false }) => {
   const [usage, setUsage] = useState(null);
@@ -157,7 +158,7 @@ const AIUsageIndicator = ({ inline = false }) => {
       {isExceeded && (
         <button
           className="mt-3 w-full py-2 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg transition-colors"
-          onClick={() => alert('Hamarosan elérhető lesz a prémium előfizetés!')}
+          onClick={() => toast.info('Hamarosan elérhető lesz a prémium előfizetés!')}
         >
           Prémiumra váltás
         </button>

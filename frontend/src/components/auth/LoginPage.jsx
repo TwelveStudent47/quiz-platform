@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../common/Button';
 
@@ -28,23 +28,39 @@ const GoogleIcon = () => (
   </svg>
 );
 
+const FEATURES = [
+  'Feladatsor percek alatt, kézzel vagy AI-val',
+  'Automatikus javítás, azonnali eredmény',
+  'Magyarázat minden kérdéshez'
+];
+
 const LoginPage = () => {
   const { login } = useAuth();
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-xl p-8 max-w-md w-full text-center">
-        <BookOpen className="w-16 h-16 text-indigo-600 mx-auto mb-4" />
-        <h1 className="text-3xl font-bold text-gray-800 mb-2">Exami</h1>
-        <p className="text-gray-600 mb-6">Tanulj okosabban, ne keményebben</p>
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-indigo-950 flex items-center justify-center p-4">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-8 max-w-md w-full text-center">
+        <BookOpen className="w-16 h-16 text-indigo-600 dark:text-indigo-400 mx-auto mb-4" />
+        <h1 className="text-3xl font-bold text-gray-800 dark:text-white mb-2">Exami</h1>
+        <p className="text-gray-600 dark:text-gray-300 mb-6">Tanulj okosabban, ne keményebben</p>
+        <ul className="mb-8 space-y-2 text-left text-sm text-gray-700 dark:text-gray-300">
+          {FEATURES.map(feature => (
+            <li key={feature} className="flex items-start gap-2">
+              <Check className="w-5 h-5 flex-shrink-0 text-green-600 dark:text-green-400" />
+              {feature}
+            </li>
+          ))}
+        </ul>
         <Button
           onClick={login}
           variant="primary"
           size="lg"
           className="w-full inline-flex items-center justify-center gap-3"
         >
-          <GoogleIcon />
-          Belépés Google Fiókkal
+          <span className="bg-white rounded-full p-1.5">
+            <GoogleIcon />
+          </span>
+          Belépés Google-fiókkal
         </Button>
       </div>
     </div>

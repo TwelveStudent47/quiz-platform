@@ -8,8 +8,8 @@ const DarkModeToggle = () => {
     <button
       onClick={toggleDarkMode}
       className="p-2 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-      aria-label="Toggle dark mode"
-      title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+      aria-label={darkMode ? 'Világos mód' : 'Sötét mód'}
+      title={darkMode ? 'Világos mód' : 'Sötét mód'}
     >
       {darkMode ? (
         // Sun icon (light mode)

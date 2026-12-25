@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { Upload } from 'lucide-react';
 
-const FileDropzone = ({ onFileSelect, acceptedFormats = '.json,.xml' }) => {
+const FileDropzone = ({ file, onFileSelect, acceptedFormats = '.json,.xml' }) => {
   const [dragActive, setDragActive] = useState(false);
-  const [selectedFile, setSelectedFile] = useState(null);
 
   const handleDrag = (e) => {
     e.preventDefault();
@@ -21,17 +20,14 @@ const FileDropzone = ({ onFileSelect, acceptedFormats = '.json,.xml' }) => {
     setDragActive(false);
     
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      setSelectedFile(file);
-      onFileSelect(file);
+      onFileSelect(e.dataTransfer.files[0]);
     }
   };
 
   const handleChange = (e) => {
     if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setSelectedFile(file);
-      onFileSelect(file);
+      onFileSelect(e.target.files[0]);
+      e.target.value = '';
     }
   };
 
@@ -42,25 +38,25 @@ const FileDropzone = ({ onFileSelect, acceptedFormats = '.json,.xml' }) => {
         onDragLeave={handleDrag}
         onDragOver={handleDrag}
         onDrop={handleDrop}
-        className={`border-2 border-dashed rounded-lg p-12 text-center transition-colors ${
+        className={`border-2 border-dashed rounded-lg p-6 sm:p-10 text-center transition-colors ${
           dragActive 
             ? 'border-indigo-500 dark:border-indigo-400 bg-indigo-50 dark:bg-indigo-900/30' 
             : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800'
         }`}
       >
-        <Upload className="w-16 h-16 text-gray-400 dark:text-gray-500 mx-auto mb-4 transition-colors" />
+        <Upload className="w-10 h-10 text-gray-400 dark:text-gray-500 mx-auto mb-4 transition-colors" />
         <p className="text-gray-600 dark:text-gray-400 mb-2 transition-colors">
-          Húzd ide a fájlt vagy kattints a tallózáshoz
+          Húzd ide a fájlt, vagy válaszd ki
         </p>
         <p className="text-sm text-gray-500 dark:text-gray-500 mb-4 transition-colors">
-          JSON vagy XML formátum
+          JSON vagy Moodle XML, legfeljebb 2 MB
         </p>
         
         <input
           type="file"
           accept={acceptedFormats}
           onChange={handleChange}
-          className="hidden"
+          className="sr-only"
           id="file-upload"
         />
         <label
@@ -71,15 +67,10 @@ const FileDropzone = ({ onFileSelect, acceptedFormats = '.json,.xml' }) => {
         </label>
       </div>
 
-      {selectedFile && (
-        <div className="mt-6 p-4 bg-gray-50 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 transition-colors">
-          <p className="text-sm text-gray-600 dark:text-gray-400 transition-colors">
-            Kiválasztott fájl:
-          </p>
-          <p className="font-medium text-gray-800 dark:text-white transition-colors">
-            {selectedFile.name}
-          </p>
-        </div>
+      {file && (
+        <p className="mt-4 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg text-sm text-gray-700 dark:text-gray-200 break-all">
+          Kiválasztva: <span className="font-medium">{file.name}</span>
+        </p>
       )}
     </div>
   );

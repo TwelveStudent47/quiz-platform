@@ -2,6 +2,7 @@ import React from 'react';
 import { TrendingUp, Eye, List } from 'lucide-react';
 import Card, { CardBody } from '../common/Card';
 import Button from '../common/Button';
+import { scoreColor } from '../../utils/helpers';
 
 const RecentResults = ({ history, onReviewAttempt, onViewAllResults }) => {
   const formatDate = (dateString) => {
@@ -10,28 +11,28 @@ const RecentResults = ({ history, onReviewAttempt, onViewAllResults }) => {
 
   return (
     <Card>
-      <CardBody>
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
-          <h2 className="text-xl font-bold text-gray-800 dark:text-white flex items-center gap-2 transition-colors">
+      <CardBody className="p-4 sm:p-6">
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <h2 className="text-lg sm:text-xl font-bold text-gray-800 dark:text-white flex items-center gap-2 transition-colors">
             <TrendingUp className="w-5 h-5 text-gray-800 dark:text-white" />
-            Legutóbbi Eredmények
+            Legutóbbi eredmények
           </h2>
           {history.length > 0 && (
             <Button
               onClick={onViewAllResults}
-              variant="secondary"
+              variant="ghost"
               size="sm"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2"
+              className="gap-2 whitespace-nowrap"
             >
-              <List className="w-4 h-4" />
-              Összes Eredmény
+              <List className="hidden sm:block w-4 h-4" />
+              Összes eredmény
             </Button>
           )}
         </div>
         <div className="space-y-3">
           {history.length === 0 ? (
             <p className="text-gray-500 dark:text-gray-400 text-center py-8 transition-colors">
-              Még nincs kitöltött teszt
+              Még nincs eredmény. Tölts ki egy tesztet, és itt látod majd.
             </p>
           ) : (
             history.slice(0, 5).map((attempt) => (
@@ -49,11 +50,7 @@ const RecentResults = ({ history, onReviewAttempt, onViewAllResults }) => {
                     </p>
                   </div>
                   <div className="text-right">
-                    <div className={`text-2xl font-bold ${
-                      attempt.percentage >= 70 
-                        ? 'text-green-600 dark:text-green-400' 
-                        : 'text-orange-600 dark:text-orange-400'
-                    }`}>
+                    <div className={`text-2xl font-bold ${scoreColor(attempt.percentage)}`}>
                       {Math.round(attempt.percentage)}%
                     </div>
                     <div className="text-sm text-gray-500 dark:text-gray-400 transition-colors">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import MarkdownRenderer from '../common/MarkdownRenderer';
 import { Clock, CheckCircle, Trophy, Star, Frown, Meh } from 'lucide-react';
 import { quizAPI } from '../../services/api';
@@ -6,9 +6,13 @@ import { shuffleArray } from '../../utils/helpers';
 import Card, { CardBody } from '../common/Card';
 import Button from '../common/Button';
 import LoadingSpinner from '../common/LoadingSpinner';
+import { useLeaveGuard } from '../../hooks/useLeaveGuard';
+import { confirmDialog } from '../../utils/confirm';
+import { isAnswered } from '../../utils/questions';
 import { API_URL, apiFetch } from '../../utils/constants';
+import { toast } from '../../utils/toast';
 
-const QuizView = ({ quiz, onComplete }) => {
+const QuizView = ({ quiz, onComplete, onSubmitted, onReview }) => {
   const [questions, setQuestions] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState({});
@@ -17,6 +21,15 @@ const QuizView = ({ quiz, onComplete }) => {
   const [timeRemaining, setTimeRemaining] = useState(null);
   const [quizData, setQuizData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+
+  useLeaveGuard(
+    !result && Object.keys(answers).length > 0,
+    'Kilépsz a tesztből?',
+    'A válaszaid elvesznek, és nem kapsz eredményt.'
+  );
 
   useEffect(() => {
     loadQuiz();
@@ -75,6 +88,7 @@ const QuizView = ({ quiz, onComplete }) => {
       setLoading(false);
     } catch (err) {
       console.error('Failed to load quiz:', err);
+      setLoadError(true);
       setLoading(false);
     }
   };
@@ -91,18 +105,34 @@ const QuizView = ({ quiz, onComplete }) => {
     setAnswers({ ...answers, [questionId]: newAnswers });
   };
 
-  const handleMatchingAnswer = (questionId, leftItem, rightIndex) => {
+  const handleMatchingAnswer = (questionId, leftItem, rightItem) => {
     const currentMatching = answers[questionId] || {};
     setAnswers({
       ...answers,
       [questionId]: {
         ...currentMatching,
-        [leftItem]: rightIndex
+        [leftItem]: rightItem
       }
     });
   };
 
+  const handleFinish = async () => {
+    const missing = questions.filter(q => !isAnswered(q, answers[q.id])).length;
+    if (missing > 0 && !(await confirmDialog({
+      title: 'Beküldöd így is?',
+      message: `${missing} kérdésre még nem adtál teljes választ. Ezekre nem kapsz pontot.`,
+      confirmLabel: 'Beküldöm',
+      cancelLabel: 'Még megnézem'
+    }))) return;
+    handleSubmit();
+  };
+
   const handleSubmit = async () => {
+    // Az idő lejárta és a gomb egyszerre se küldje be kétszer
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+
     const timeSpent = Math.floor((Date.now() - startTime) / 1000);
 
     const processedAnswers = {};
@@ -136,9 +166,12 @@ const QuizView = ({ quiz, onComplete }) => {
       });
 
       setResult(result);
+      onSubmitted?.();
     } catch (err) {
       console.error('Failed to submit:', err);
-      alert('Hiba történt a beküldés során');
+      toast.error('Hiba történt a beküldés során. A válaszaid megvannak, próbáld újra!');
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -152,6 +185,23 @@ const QuizView = ({ quiz, onComplete }) => {
     return (
       <div className="flex justify-center items-center py-12">
         <LoadingSpinner size="lg" />
+      </div>
+    );
+  }
+
+  if (loadError || questions.length === 0) {
+    return (
+      <div className="max-w-2xl mx-auto">
+        <Card>
+          <CardBody className="p-8 text-center">
+            <p className="text-lg text-gray-700 dark:text-gray-300 mb-6 transition-colors">
+              {loadError ? 'Hiba történt a teszt betöltése során.' : 'Ebben a tesztben még nincsenek kérdések.'}
+            </p>
+            <Button onClick={onComplete} variant="primary">
+              Vissza a kezdőlapra
+            </Button>
+          </CardBody>
+        </Card>
       </div>
     );
   }
@@ -234,12 +284,20 @@ const QuizView = ({ quiz, onComplete }) => {
 
               <div className="mt-8 space-y-3">
                 <Button
-                  onClick={onComplete}
+                  onClick={() => onReview(result)}
                   variant="primary"
                   size="lg"
                   className="w-full"
                 >
-                  Vissza a Dashboard-ra
+                  Válaszok megtekintése
+                </Button>
+                <Button
+                  onClick={onComplete}
+                  variant="secondary"
+                  size="lg"
+                  className="w-full"
+                >
+                  Vissza a kezdőlapra
                 </Button>
               </div>
             </div>
@@ -250,16 +308,18 @@ const QuizView = ({ quiz, onComplete }) => {
   }
 
   const currentQuestion = questions[currentIndex];
-  const progress = ((currentIndex + 1) / questions.length) * 100;
+  const answeredCount = questions.filter(q => isAnswered(q, answers[q.id])).length;
+  const progress = (answeredCount / questions.length) * 100;
+  const isLast = currentIndex === questions.length - 1;
 
   return (
     <div className="max-w-3xl mx-auto">
       <Card>
-        <CardBody className="p-8">
+        <CardBody className="p-4 sm:p-8">
           {/* Header */}
           <div className="mb-6">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-2xl font-bold text-gray-800 dark:text-white transition-colors">
+            <div className="flex justify-between items-center gap-3 mb-4">
+              <h2 className="text-lg sm:text-2xl font-bold text-gray-800 dark:text-white transition-colors">
                 {quizData.title}
               </h2>
               {timeRemaining !== null && (
@@ -281,13 +341,34 @@ const QuizView = ({ quiz, onComplete }) => {
               />
             </div>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-2 transition-colors">
-              Kérdés {currentIndex + 1} / {questions.length}
+              {answeredCount} / {questions.length} megválaszolva
             </p>
+            <div className="flex flex-wrap gap-2 mt-3">
+              {questions.map((q, idx) => {
+                const answered = isAnswered(q, answers[q.id]);
+                return (
+                  <button
+                    key={q.id}
+                    onClick={() => setCurrentIndex(idx)}
+                    aria-label={`${idx + 1}. kérdés, ${answered ? 'megválaszolva' : 'nincs megválaszolva'}`}
+                    aria-current={idx === currentIndex ? 'step' : undefined}
+                    className={`w-9 h-9 rounded-lg text-sm font-semibold border-2 transition ${answered
+                      ? 'bg-indigo-600 dark:bg-indigo-500 text-white'
+                      : 'bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-300'} ${idx === currentIndex
+                      ? 'border-indigo-900 dark:border-white'
+                      : answered ? 'border-transparent' : 'border-gray-300 dark:border-gray-600'}`}
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Question */}
           <div className="mb-8">
-            <div className="flex items-start gap-3 mb-4">
+            <div className="flex items-center gap-3 mb-4">
+              <span className="font-semibold text-gray-700 dark:text-gray-300">{currentIndex + 1}. kérdés</span>
               <span className="px-3 py-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 rounded-full text-sm font-medium transition-colors">
                 {currentQuestion.points} pont
               </span>
@@ -295,7 +376,7 @@ const QuizView = ({ quiz, onComplete }) => {
 
             <div className="text-xl font-semibold text-gray-800 dark:text-white mb-4 transition-colors">
               {currentQuestion.question_type === 'cloze'
-                ? null
+                ? 'Egészítsd ki a szöveget!'
                 : <MarkdownRenderer content={currentQuestion.question_text} />
               }
             </div>
@@ -303,7 +384,7 @@ const QuizView = ({ quiz, onComplete }) => {
             {currentQuestion.question_image && (
               <img
                 src={currentQuestion.question_image}
-                alt="Question"
+                alt="A kérdéshez tartozó ábra"
                 className="w-full max-h-96 object-contain rounded-lg border border-gray-300 dark:border-gray-600 mb-6 transition-colors"
               />
             )}
@@ -316,6 +397,7 @@ const QuizView = ({ quiz, onComplete }) => {
                     <button
                       key={idx}
                       onClick={() => handleAnswer(currentQuestion.id, idx)}
+                      aria-pressed={answers[currentQuestion.id] === idx}
                       className={`w-full text-left px-4 py-3 rounded-lg border-2 transition ${answers[currentQuestion.id] === idx
                           ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-gray-900 dark:text-white'
                           : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100'
@@ -330,10 +412,12 @@ const QuizView = ({ quiz, onComplete }) => {
 
               {currentQuestion.question_type === 'multiple_choice' && (
                 <div className="space-y-2">
+                  <p className="text-sm text-gray-600 dark:text-gray-400">Több helyes válasz is lehet.</p>
                   {currentQuestion.question_data.options.map((option, idx) => (
                     <button
                       key={idx}
                       onClick={() => handleMultipleAnswer(currentQuestion.id, idx)}
+                      aria-pressed={(answers[currentQuestion.id] || []).includes(idx)}
                       className={`w-full text-left px-4 py-3 rounded-lg border-2 transition ${(answers[currentQuestion.id] || []).includes(idx)
                           ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-gray-900 dark:text-white'
                           : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100'
@@ -342,8 +426,9 @@ const QuizView = ({ quiz, onComplete }) => {
                       <input
                         type="checkbox"
                         checked={(answers[currentQuestion.id] || []).includes(idx)}
-                        onChange={() => { }}
-                        className="mr-3"
+                        readOnly
+                        tabIndex={-1}
+                        className="mr-3 w-4 h-4 accent-indigo-600 pointer-events-none"
                       />
                       <span className="font-medium mr-2">{String.fromCharCode(65 + idx)}.</span>
                       {option}
@@ -356,8 +441,9 @@ const QuizView = ({ quiz, onComplete }) => {
                 <div className="flex gap-4">
                   <button
                     onClick={() => handleAnswer(currentQuestion.id, true)}
+                    aria-pressed={answers[currentQuestion.id] === true}
                     className={`flex-1 px-6 py-4 rounded-lg border-2 transition ${answers[currentQuestion.id] === true
-                        ? 'border-green-500 dark:border-green-600 bg-green-50 dark:bg-green-900/30 text-green-800 dark:text-green-300'
+                        ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-gray-900 dark:text-white'
                         : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100'
                       }`}
                   >
@@ -365,8 +451,9 @@ const QuizView = ({ quiz, onComplete }) => {
                   </button>
                   <button
                     onClick={() => handleAnswer(currentQuestion.id, false)}
+                    aria-pressed={answers[currentQuestion.id] === false}
                     className={`flex-1 px-6 py-4 rounded-lg border-2 transition ${answers[currentQuestion.id] === false
-                        ? 'border-red-500 dark:border-red-600 bg-red-50 dark:bg-red-900/30 text-red-800 dark:text-red-300'
+                        ? 'border-indigo-600 dark:border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-gray-900 dark:text-white'
                         : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100'
                       }`}
                   >
@@ -400,36 +487,36 @@ const QuizView = ({ quiz, onComplete }) => {
                   </p>
                   {currentQuestion.question_data.pairs.map((pair, pairIdx) => {
                     const userMatch = answers[currentQuestion.id]?.[pair.left];
-                    const rightItems = currentQuestion.question_data.shuffledRightItems ||
-                      currentQuestion.question_data.pairs.map(p => p.right);
+                    const { rightItems } = currentQuestion.question_data;
 
                     return (
-                      <div key={pairIdx} className="p-4 bg-gray-50 dark:bg-gray-800 rounded-lg transition-colors">
-                        <div className="flex items-center gap-4">
+                      <div key={pairIdx} className="p-3 sm:p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg transition-colors">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
                           {/* Left item */}
                           <div className="flex-1 font-semibold text-gray-800 dark:text-white transition-colors">
                             {pair.left}
                           </div>
 
                           {/* Arrow */}
-                          <div className="text-gray-400 dark:text-gray-500">
+                          <div className="hidden sm:block text-gray-400 dark:text-gray-500">
                             →
                           </div>
 
                           {/* Right items dropdown */}
                           <div className="flex-1">
                             <select
+                              aria-label={`${pair.left} párja`}
                               value={userMatch !== undefined ? userMatch : ''}
                               onChange={(e) => handleMatchingAnswer(
                                 currentQuestion.id,
                                 pair.left,
-                                e.target.value === '' ? undefined : parseInt(e.target.value)
+                                e.target.value === '' ? undefined : e.target.value
                               )}
                               className="w-full px-4 py-2 border-2 border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"
                             >
-                              <option value="">-- Válassz --</option>
+                              <option value="">Válassz…</option>
                               {rightItems.map((rightItem, rightIdx) => (
-                                <option key={rightIdx} value={rightIdx}>
+                                <option key={rightIdx} value={rightItem}>
                                   {rightItem}
                                 </option>
                               ))}
@@ -466,9 +553,9 @@ const QuizView = ({ quiz, onComplete }) => {
                                 newAnswers[blankIdx] = e.target.value === '' ? undefined : parseInt(e.target.value);
                                 handleAnswer(currentQuestion.id, newAnswers);
                               }}
-                              className="inline-block mx-1 px-3 py-1 border-2 border-indigo-300 dark:border-indigo-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent transition-colors"
+                              className="inline-block mx-1 my-1 px-3 py-1 border-2 border-indigo-300 dark:border-indigo-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent transition-colors"
                             >
-                              <option value="">--</option>
+                              <option value="">Válassz…</option>
                               {blank.options.map((opt, optIdx) => (
                                 <option key={optIdx} value={optIdx}>
                                   {opt}
@@ -488,7 +575,7 @@ const QuizView = ({ quiz, onComplete }) => {
                                 handleAnswer(currentQuestion.id, newAnswers);
                               }}
                               placeholder="..."
-                              className="inline-block mx-1 px-3 py-1 w-32 border-2 border-indigo-300 dark:border-indigo-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent transition-colors"
+                              className="inline-block mx-1 my-1 px-3 py-1 w-32 border-2 border-indigo-300 dark:border-indigo-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent transition-colors"
                             />
                           );
                         }
@@ -574,22 +661,25 @@ const QuizView = ({ quiz, onComplete }) => {
               Előző
             </Button>
 
-            {currentIndex < questions.length - 1 ? (
-              <Button
-                onClick={() => setCurrentIndex(prev => Math.min(questions.length - 1, prev + 1))}
-                variant="primary"
-              >
-                Következő
-              </Button>
-            ) : (
-              <Button
-                onClick={handleSubmit}
-                variant="success"
-                disabled={Object.keys(answers).length === 0}
-              >
-                Beküldés
-              </Button>
-            )}
+            <div className="flex gap-2">
+              {(isLast || answeredCount === questions.length) && (
+                <Button
+                  onClick={handleFinish}
+                  variant="success"
+                  disabled={submitting || Object.keys(answers).length === 0}
+                >
+                  {submitting ? 'Beküldés...' : 'Beküldés'}
+                </Button>
+              )}
+              {!isLast && (
+                <Button
+                  onClick={() => setCurrentIndex(prev => prev + 1)}
+                  variant="primary"
+                >
+                  Következő
+                </Button>
+              )}
+            </div>
           </div>
         </CardBody>
       </Card>

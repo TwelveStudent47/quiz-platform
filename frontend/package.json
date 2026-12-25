@@ -27,6 +27,16 @@
       "react-app/jest"
     ]
   },
+  "jest": {
+    "transformIgnorePatterns": [
+      "^.+\\.module\\.(css|sass|scss)$"
+    ],
+    "moduleNameMapper": {
+      "^devlop$": "<rootDir>/node_modules/devlop/lib/default.js",
+      "^unist-util-visit-parents/do-not-use-color$": "<rootDir>/node_modules/unist-util-visit-parents/lib/color.js",
+      "^#min(path|proc|url)$": "<rootDir>/node_modules/vfile/lib/min$1.js"
+    }
+  },
   "browserslist": {
     "production": [
       ">0.2%",

@@ -1,76 +1,74 @@
 import React, { useState } from 'react';
-import { BookOpen, LogOut, Menu, X } from 'lucide-react';
+import { BookOpen, LogOut, Menu, X, Plus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { VIEWS } from '../../utils/constants';
 import Avatar from '../common/Avatar';
+import Button from '../common/Button';
 import DarkModeToggle from '../common/DarkModeToggle';
+
+const NAV_ITEMS = [
+  { id: VIEWS.DASHBOARD, label: 'Kezdőlap' },
+  { id: VIEWS.ALL_QUIZZES, label: 'Tesztek' },
+  { id: VIEWS.ALL_RESULTS, label: 'Eredmények' },
+  { id: VIEWS.UPLOAD, label: 'Importálás' }
+];
 
 const Header = ({ currentView, onViewChange }) => {
   const { user, logout } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const name = user.name || user.email || '?';
 
-  const navItems = [
-    { id: 'dashboard', label: 'Dashboard' },
-    { id: 'upload', label: 'Feltöltés' },
-    { id: 'create', label: 'Kérdés Készítő' }
-  ];
-
-  const handleNavClick = (viewId) => {
+  const go = (viewId) => {
     onViewChange(viewId);
     setMobileMenuOpen(false);
   };
 
+  const navButton = (item, className) => (
+    <button
+      key={item.id}
+      onClick={() => go(item.id)}
+      aria-current={currentView === item.id ? 'page' : undefined}
+      className={`${className} rounded-lg transition font-medium ${currentView === item.id
+        ? 'bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300'
+        : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'}`}
+    >
+      {item.label}
+    </button>
+  );
+
   return (
     <nav className="bg-white dark:bg-gray-800 shadow-sm border-b dark:border-gray-700 sticky top-0 z-40 transition-colors">
-      <div className="max-w-7xl mx-auto px-4 py-4">
-        <div className="flex justify-between items-center">
-          {/* Logo */}
-          <button 
-            onClick={() => handleNavClick('dashboard')}
-            className="flex items-center gap-2 hover:opacity-80 transition"
-          >
+      <div className="max-w-7xl mx-auto px-4 py-3">
+        <div className="flex justify-between items-center gap-4">
+          <button onClick={() => go(VIEWS.DASHBOARD)} className="flex items-center gap-2 hover:opacity-80 transition">
             <BookOpen className="w-8 h-8 text-indigo-600 dark:text-indigo-400" />
             <span className="text-xl font-bold text-gray-800 dark:text-white">Exami</span>
           </button>
-          
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex gap-4 items-center">
-            {navItems.map(item => (
-              <button
-                key={item.id}
-                onClick={() => handleNavClick(item.id)}
-                className={`px-4 py-2 rounded-lg transition font-medium ${
-                  currentView === item.id 
-                    ? 'bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300' 
-                    : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-            
-            {/* Dark Mode Toggle - Desktop */}
+
+          <div className="hidden lg:flex flex-1 gap-1 items-center ml-4">
+            {NAV_ITEMS.map(item => navButton(item, 'px-4 py-2'))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button onClick={() => go(VIEWS.CREATE)} size="sm" className="gap-1 whitespace-nowrap">
+              <Plus className="w-4 h-4" />
+              Új teszt
+            </Button>
             <DarkModeToggle />
-            
-            {/* Desktop User Menu */}
-            <div className="relative">
+
+            <div className="relative hidden lg:block">
               <button
                 onClick={() => setShowUserMenu(!showUserMenu)}
+                aria-expanded={showUserMenu}
                 className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition"
               >
-                <Avatar name={user.name} size="md" />
-                <span className="text-sm text-gray-700 dark:text-gray-300 font-medium">{user.name}</span>
+                <Avatar name={name} size="sm" />
+                <span className="text-sm text-gray-700 dark:text-gray-300 font-medium">{name}</span>
               </button>
-              
               {showUserMenu && (
                 <>
-                  {/* Backdrop */}
-                  <div 
-                    className="fixed inset-0 z-30" 
-                    onClick={() => setShowUserMenu(false)}
-                  />
-                  
-                  {/* Dropdown */}
+                  <div className="fixed inset-0 z-30" onClick={() => setShowUserMenu(false)} />
                   <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-lg dark:shadow-gray-900 border border-gray-200 dark:border-gray-700 py-1 z-40">
                     <button
                       onClick={logout}
@@ -83,69 +81,30 @@ const Header = ({ currentView, onViewChange }) => {
                 </>
               )}
             </div>
-          </div>
 
-          {/* Mobile Menu Button */}
-          <div className="md:hidden flex items-center gap-3">
-            {/* Dark Mode Toggle - Mobile */}
-            <DarkModeToggle />
-            
-            {/* Mobile User Avatar */}
-            <Avatar name={user.name} size="sm" />
-            
-            {/* Hamburger Button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition"
-              aria-label="Toggle menu"
+              className="lg:hidden p-2 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+              aria-label={mobileMenuOpen ? 'Menü bezárása' : 'Menü megnyitása'}
+              aria-expanded={mobileMenuOpen}
             >
-              {mobileMenuOpen ? (
-                <X className="w-6 h-6 text-gray-700 dark:text-gray-300" />
-              ) : (
-                <Menu className="w-6 h-6 text-gray-700 dark:text-gray-300" />
-              )}
+              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
           </div>
         </div>
 
-        {/* Mobile Navigation Menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden mt-4 pb-4 border-t dark:border-gray-700 pt-4">
-            <div className="flex flex-col space-y-2">
-              {/* Mobile Nav Items */}
-              {navItems.map(item => (
-                <button
-                  key={item.id}
-                  onClick={() => handleNavClick(item.id)}
-                  className={`px-4 py-3 rounded-lg transition text-left font-medium ${
-                    currentView === item.id 
-                      ? 'bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300' 
-                      : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-              
-              {/* Mobile User Info */}
-              <div className="pt-4 border-t dark:border-gray-700">
-                <div className="px-4 py-2 flex items-center gap-3">
-                  <Avatar name={user.name} size="md" />
-                  <span className="text-sm text-gray-700 dark:text-gray-300 font-medium">{user.name}</span>
-                </div>
-                
-                {/* Mobile Logout */}
-                <button
-                  onClick={() => {
-                    logout();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="w-full px-4 py-3 text-left text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2 rounded-lg mt-2 transition"
-                >
-                  <LogOut className="w-4 h-4" />
-                  Kilépés
-                </button>
-              </div>
+          <div className="lg:hidden mt-3 pt-3 border-t dark:border-gray-700 flex flex-col gap-1">
+            {NAV_ITEMS.map(item => navButton(item, 'px-4 py-3 text-left'))}
+            <div className="mt-2 pt-3 border-t dark:border-gray-700 flex items-center justify-between gap-3 px-2">
+              <span className="flex items-center gap-3 min-w-0">
+                <Avatar name={name} size="sm" />
+                <span className="text-sm font-medium text-gray-700 dark:text-gray-300 truncate">{name}</span>
+              </span>
+              <Button onClick={logout} variant="ghost" size="sm" className="gap-2">
+                <LogOut className="w-4 h-4" />
+                Kilépés
+              </Button>
             </div>
           </div>
         )}

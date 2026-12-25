@@ -8,19 +8,31 @@ const pool = new Pool({
 });
 
 /**
- * Check if user can generate AI quiz (3/month for free tier)
+ * Reserve one generation from the monthly quota (3/month for free tier).
+ * A single UPDATE checks and increments, so parallel requests cannot exceed the limit.
+ * If the generation fails, give it back with refundAIQuota().
  */
-async function checkAIQuota(req, res, next) {
+async function reserveAIQuota(req, res, next) {
   try {
     const userId = req.user.id;
 
-    // Check if user can generate
-    const { rows } = await pool.query(
-      'SELECT can_user_generate_ai_quiz($1) as can_generate',
+    await pool.query(
+      'INSERT INTO user_subscriptions (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING',
       [userId]
     );
 
-    if (!rows[0].can_generate) {
+    const { rowCount } = await pool.query(
+      `UPDATE user_subscriptions
+       SET ai_quota_used = CASE WHEN quota_reset_date <= CURRENT_DATE THEN 1 ELSE ai_quota_used + 1 END,
+           quota_reset_date = CASE WHEN quota_reset_date <= CURRENT_DATE
+             THEN DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 month') ELSE quota_reset_date END,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE user_id = $1 AND ai_quota_monthly > 0
+         AND (quota_reset_date <= CURRENT_DATE OR ai_quota_used < ai_quota_monthly)`,
+      [userId]
+    );
+
+    if (rowCount === 0) {
       // Get quota info for error message
       const { rows: quotaRows } = await pool.query(
         `SELECT ai_quota_monthly, ai_quota_used, quota_reset_date, plan
@@ -44,7 +56,7 @@ async function checkAIQuota(req, res, next) {
       });
     }
 
-    // User can generate - continue
+    // Reserved - continue
     next();
 
   } catch (err) {
@@ -57,14 +69,24 @@ async function checkAIQuota(req, res, next) {
 }
 
 /**
- * Log AI usage after successful generation
+ * Give back a reserved generation after a failure
+ */
+async function refundAIQuota(userId) {
+  try {
+    await pool.query(
+      'UPDATE user_subscriptions SET ai_quota_used = GREATEST(ai_quota_used - 1, 0) WHERE user_id = $1',
+      [userId]
+    );
+  } catch (err) {
+    console.error('❌ Failed to refund AI quota:', err);
+  }
+}
+
+/**
+ * Log AI usage after successful generation (the quota was already reserved)
  */
 async function logAIUsage(userId, metadata = {}) {
   try {
-    // Increment quota
-    await pool.query('SELECT increment_ai_usage($1)', [userId]);
-
-    // Log detailed usage
     await pool.query(
       `INSERT INTO ai_usage (user_id, usage_type, tokens_used, cost_usd, metadata)
        VALUES ($1, $2, $3, $4, $5)`,
@@ -128,7 +150,8 @@ async function getAIUsageStats(userId) {
 }
 
 module.exports = {
-  checkAIQuota,
+  reserveAIQuota,
+  refundAIQuota,
   logAIUsage,
   getAIUsageStats
 };

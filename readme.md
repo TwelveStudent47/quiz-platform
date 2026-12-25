@@ -147,6 +147,18 @@ Nyisd meg a: **http://localhost:3000** 🎉
 
 ---
 
+## 🧪 Tesztek
+
+```bash
+docker compose up -d db        # a backend-tesztekhez kell
+cd backend && npm install && npm test
+cd ../frontend && npm install && npm test -- --watchAll=false
+```
+
+- A backend-tesztek saját, ideiglenes adatbázist hoznak létre, majd törlik. A jelszót a gyökér `.env` fájlból veszik, vagy a `TEST_DATABASE_URL` változóból.
+- A Claude API-t helyi utánzat helyettesíti, így a tesztek nem kerülnek pénzbe.
+- Az `[ISMERT HIBA]` jelölésű tesztek még javítatlan hibákat írnak le. Amíg a hiba él, zöldek; a javítás után pirosra váltanak, ekkor a `knownBug()` hívást `test()`-re kell cserélni. Részletek: `KNOWN_BUGS=show` környezeti változóval.
+
 ## 📁 Projekt Struktúra
 
 ```

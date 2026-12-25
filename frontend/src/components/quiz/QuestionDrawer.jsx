@@ -49,6 +49,13 @@ const QuestionDrawer = ({
     });
   };
 
+  // A párok és a megoldókulcs (bal sorszám → jobb sorszám) mindig együtt változik
+  const updatePairs = (pairs, correctPairs) => {
+    setLocalQuestion({ ...localQuestion, data: { ...localQuestion.data, pairs, correctPairs } });
+  };
+
+  const correctPairOf = (index) => localQuestion.data.correctPairs?.[index] ?? index;
+
   const handleSave = () => {
     onSave(localQuestion);
   };
@@ -643,14 +650,22 @@ const QuestionDrawer = ({
                   qIndex={questionIndex}
                   updateQuestionData={(idx, field, value) => handleLocalDataUpdate(field, value)}
                   addMatchingPair={() => {
-                    const newPairs = [...localQuestion.data.pairs, { left: '', right: '' }];
-                    handleLocalDataUpdate('pairs', newPairs);
+                    const { pairs } = localQuestion.data;
+                    const correctPairs = Object.fromEntries(pairs.map((_, i) => [i, correctPairOf(i)]));
+                    updatePairs([...pairs, { left: '', right: '' }], { ...correctPairs, [pairs.length]: pairs.length });
                   }}
                   removeMatchingPair={(idx, pairIdx) => {
                     if (localQuestion.data.pairs.length > 2) {
-                      const newPairs = [...localQuestion.data.pairs];
-                      newPairs.splice(pairIdx, 1);
-                      handleLocalDataUpdate('pairs', newPairs);
+                      const { pairs } = localQuestion.data;
+                      const correctPairs = {};
+                      pairs.forEach((_, i) => {
+                        if (i === pairIdx) return;
+                        const left = i > pairIdx ? i - 1 : i;
+                        const right = correctPairOf(i);
+                        // Ha épp a hozzá tartozó jobb oldal törlődött, a saját sorának párja lesz a helyes
+                        correctPairs[left] = right === pairIdx ? left : right > pairIdx ? right - 1 : right;
+                      });
+                      updatePairs(pairs.filter((_, i) => i !== pairIdx), correctPairs);
                     }
                   }}
                   updateMatchingPair={(idx, pairIdx, side, value) => {

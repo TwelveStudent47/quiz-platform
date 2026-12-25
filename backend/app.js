@@ -1,3 +1,4 @@
+const { randomInt } = require('crypto');
 const express = require('express');
 const session = require('express-session');
 const passport = require('passport');
@@ -94,6 +95,72 @@ const isAuthenticated = (req, res, next) => {
   if (req.isAuthenticated()) return next();
   res.status(401).json({ error: 'Not authenticated' });
 };
+
+// Minden vagy semmi: hiba esetén a már végrehajtott lépések is visszavonódnak.
+async function withTransaction(work) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function insertQuestions(client, quizId, questions) {
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    await client.query(
+      'INSERT INTO questions (quiz_id, question_type, question_text, question_image, question_data, points, explanation, order_index) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+      [quizId, q.type || 'single_choice', q.text, q.image || null, JSON.stringify(q.data), q.points || 1, q.explanation || null, i]
+    );
+  }
+}
+
+function createQuiz(userId, { title, description, topic, timeLimit, questions }) {
+  return withTransaction(async (client) => {
+    const { rows } = await client.query(
+      'INSERT INTO quizzes (user_id, title, description, topic, time_limit) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [userId, title, description || '', topic || '', timeLimit || null]
+    );
+    await insertQuestions(client, rows[0].id, questions);
+    return rows[0].id;
+  });
+}
+
+function shuffle(items) {
+  const shuffled = [...items];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+}
+
+// Párosításnál a kliens a jobb oldali elem szövegét küldi; tárolni a pár sorszámát tároljuk.
+function normalizeMatchingAnswer(answer, data) {
+  if (!answer || typeof answer !== 'object' || !data.pairs) return answer;
+  const normalized = {};
+  data.pairs.forEach((pair, idx) => {
+    const value = answer[pair.left];
+    if (typeof value !== 'string') {
+      if (value !== undefined) normalized[pair.left] = value;
+      return;
+    }
+    // Azonos szövegű jobb oldalaknál bármelyik elfogadható, ezért a helyeset nézzük először.
+    const correctIdx = data.correctPairs?.[idx] ?? idx;
+    const chosenIdx = data.pairs[correctIdx]?.right === value
+      ? correctIdx
+      : data.pairs.findIndex(p => p.right === value);
+    if (chosenIdx !== -1) normalized[pair.left] = chosenIdx;
+  });
+  return normalized;
+}
 
 const aiRoutes = require('./routes/ai');
 
@@ -218,21 +285,8 @@ app.post('/api/upload', isAuthenticated, upload.single('file'), async (req, res)
     
     const quizData = await parseQuizFile(file.buffer, fileType);
 
-    const quizResult = await pool.query(
-      'INSERT INTO quizzes (user_id, title, description, topic, time_limit) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-      [req.user.id, quizData.title, quizData.description || '', quizData.topic || '', quizData.timeLimit || null]
-    );
-    
-    const quizId = quizResult.rows[0].id;
+    const quizId = await createQuiz(req.user.id, quizData);
 
-    for (let i = 0; i < quizData.questions.length; i++) {
-      const q = quizData.questions[i];
-      await pool.query(
-        'INSERT INTO questions (quiz_id, question_type, question_text, question_image, question_data, points, explanation, order_index) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-        [quizId, q.type || 'single_choice', q.text, q.image || null, JSON.stringify(q.data), q.points || 1, q.explanation || null, i]
-      );
-    }
-    
     res.json({ success: true, quizId });
   } catch (err) {
     console.error(err);
@@ -248,21 +302,8 @@ app.post('/api/create-quiz', isAuthenticated, async (req, res) => {
       return res.status(400).json({ error: 'Title and questions are required' });
     }
 
-    const quizResult = await pool.query(
-      'INSERT INTO quizzes (user_id, title, description, topic, time_limit) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-      [req.user.id, title, description || '', topic || '', time_limit]
-    );
-    
-    const quizId = quizResult.rows[0].id;
+    const quizId = await createQuiz(req.user.id, { title, description, topic, timeLimit: time_limit, questions });
 
-    for (let i = 0; i < questions.length; i++) {
-      const q = questions[i];
-      await pool.query(
-        'INSERT INTO questions (quiz_id, question_type, question_text, question_image, question_data, points, explanation, order_index) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-        [quizId, q.type || 'single_choice', q.text, q.image || null, JSON.stringify(q.data), q.points || 1, q.explanation || null, i]
-      );
-    }
-    
     res.json({ success: true, quizId });
   } catch (err) {
     console.error(err);
@@ -338,7 +379,8 @@ app.get('/api/quizzes/:id/play', isAuthenticated, async (req, res) => {
         ? JSON.parse(q.question_data)
         : q.question_data;
 
-      let sanitizedData = data;
+      let sanitizedData = {};
+      let questionText = q.question_text;
 
       switch (q.question_type) {
         case 'single_choice':
@@ -355,11 +397,13 @@ app.get('/api/quizzes/:id/play', isAuthenticated, async (req, res) => {
           break;
         case 'matching':
           sanitizedData = {
-            pairs: data.pairs.map(pair => ({ left: pair.left, right: pair.right })),
-            shuffledRightItems: data.shuffledRightItems
+            pairs: data.pairs.map(pair => ({ left: pair.left })),
+            rightItems: shuffle(data.pairs.map(pair => pair.right))
           };
           break;
         case 'cloze':
+          // Moodle-importnál az eredeti szöveg a megoldásokat is tartalmazhatja
+          questionText = data.text;
           sanitizedData = {
             text: data.text,
             blanks: data.blanks.map(blank => ({
@@ -377,7 +421,8 @@ app.get('/api/quizzes/:id/play', isAuthenticated, async (req, res) => {
           break;
       }
 
-      return { ...q, question_data: sanitizedData };
+      const { explanation, ...visible } = q;
+      return { ...visible, question_text: questionText, question_data: sanitizedData };
     });
 
     res.json({
@@ -415,24 +460,20 @@ app.put('/api/quizzes/:id', isAuthenticated, async (req, res) => {
       return res.status(403).json({ error: 'Not authorized' });
     }
 
-    await pool.query(
-      `UPDATE quizzes 
-       SET title = $1, topic = $2, description = $3, time_limit = $4, updated_at = NOW()
-       WHERE id = $5`,
-      [title, topic, description, time_limit, quizId]
-    );
-
-    await pool.query('DELETE FROM questions WHERE quiz_id = $1', [quizId]);
-
-    for (let i = 0; i < questions.length; i++) {
-      const q = questions[i];
-      await pool.query(
-        `INSERT INTO questions 
-         (quiz_id, question_type, question_text, question_image, question_data, points, explanation, order_index) 
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [quizId, q.type, q.text, q.image, JSON.stringify(q.data), q.points, q.explanation, i]
-      );
+    if (!title || !Array.isArray(questions) || questions.length === 0) {
+      return res.status(400).json({ error: 'Title and questions are required' });
     }
+
+    await withTransaction(async (client) => {
+      await client.query(
+        `UPDATE quizzes 
+         SET title = $1, topic = $2, description = $3, time_limit = $4, updated_at = NOW()
+         WHERE id = $5`,
+        [title, topic, description, time_limit, quizId]
+      );
+      await client.query('DELETE FROM questions WHERE quiz_id = $1', [quizId]);
+      await insertQuestions(client, quizId, questions);
+    });
     
     console.log('✅ Quiz updated');
 
@@ -475,11 +516,15 @@ app.post('/api/submit', isAuthenticated, async (req, res) => {
     
     questions.forEach(q => {
       totalPoints += q.points || 1;
-      const userAnswer = answers[q.id];
 
       const data = typeof q.question_data === 'string' 
         ? JSON.parse(q.question_data) 
         : q.question_data;
+
+      if (q.question_type === 'matching') {
+        answers[q.id] = normalizeMatchingAnswer(answers[q.id], data);
+      }
+      const userAnswer = answers[q.id];
       
       let isCorrect = false;
       
@@ -505,12 +550,12 @@ app.post('/api/submit', isAuthenticated, async (req, res) => {
           }
           break;
         case 'matching': {
-          if (userAnswer && typeof userAnswer === 'object' && data.pairs && data.correctPairs) {
+          if (userAnswer && typeof userAnswer === 'object' && data.pairs) {
             let allCorrect = true;
             
             data.pairs.forEach((pair, pairIdx) => {
               const userRightIdx = userAnswer[pair.left];
-              const correctRightIdx = data.correctPairs[pairIdx];
+              const correctRightIdx = data.correctPairs?.[pairIdx] ?? pairIdx;
               
               if (userRightIdx === undefined || userRightIdx !== correctRightIdx) {
                 allCorrect = false;

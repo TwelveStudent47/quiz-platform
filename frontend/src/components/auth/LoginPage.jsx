@@ -43,7 +43,9 @@ const LoginPage = () => {
           size="lg"
           className="w-full inline-flex items-center justify-center gap-3"
         >
-          <GoogleIcon />
+          <span className="bg-white rounded-full p-1.5">
+            <GoogleIcon />
+          </span>
           Belépés Google Fiókkal
         </Button>
       </div>

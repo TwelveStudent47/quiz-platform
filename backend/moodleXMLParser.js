@@ -258,7 +258,7 @@ async function parseMoodleXML(xmlBuffer) {
                 
                 parsedQuestion = {
                   type: 'cloze',
-                  text: questionText,
+                  text: stripHTMLAndExtractImage(clozeData.text).text, // a megoldások nélkül
                   image: imageUrl,
                   data: clozeData,
                   points: Math.round(defaultGrade),

@@ -17,6 +17,7 @@ const QuizView = ({ quiz, onComplete }) => {
   const [timeRemaining, setTimeRemaining] = useState(null);
   const [quizData, setQuizData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     loadQuiz();
@@ -75,6 +76,7 @@ const QuizView = ({ quiz, onComplete }) => {
       setLoading(false);
     } catch (err) {
       console.error('Failed to load quiz:', err);
+      setLoadError(true);
       setLoading(false);
     }
   };
@@ -91,13 +93,13 @@ const QuizView = ({ quiz, onComplete }) => {
     setAnswers({ ...answers, [questionId]: newAnswers });
   };
 
-  const handleMatchingAnswer = (questionId, leftItem, rightIndex) => {
+  const handleMatchingAnswer = (questionId, leftItem, rightItem) => {
     const currentMatching = answers[questionId] || {};
     setAnswers({
       ...answers,
       [questionId]: {
         ...currentMatching,
-        [leftItem]: rightIndex
+        [leftItem]: rightItem
       }
     });
   };
@@ -152,6 +154,23 @@ const QuizView = ({ quiz, onComplete }) => {
     return (
       <div className="flex justify-center items-center py-12">
         <LoadingSpinner size="lg" />
+      </div>
+    );
+  }
+
+  if (loadError || questions.length === 0) {
+    return (
+      <div className="max-w-2xl mx-auto">
+        <Card>
+          <CardBody className="p-8 text-center">
+            <p className="text-lg text-gray-700 dark:text-gray-300 mb-6 transition-colors">
+              {loadError ? 'Hiba történt a teszt betöltése során.' : 'Ebben a tesztben még nincsenek kérdések.'}
+            </p>
+            <Button onClick={onComplete} variant="primary">
+              Vissza a Dashboard-ra
+            </Button>
+          </CardBody>
+        </Card>
       </div>
     );
   }
@@ -400,8 +419,7 @@ const QuizView = ({ quiz, onComplete }) => {
                   </p>
                   {currentQuestion.question_data.pairs.map((pair, pairIdx) => {
                     const userMatch = answers[currentQuestion.id]?.[pair.left];
-                    const rightItems = currentQuestion.question_data.shuffledRightItems ||
-                      currentQuestion.question_data.pairs.map(p => p.right);
+                    const { rightItems } = currentQuestion.question_data;
 
                     return (
                       <div key={pairIdx} className="p-4 bg-gray-50 dark:bg-gray-800 rounded-lg transition-colors">
@@ -423,13 +441,13 @@ const QuizView = ({ quiz, onComplete }) => {
                               onChange={(e) => handleMatchingAnswer(
                                 currentQuestion.id,
                                 pair.left,
-                                e.target.value === '' ? undefined : parseInt(e.target.value)
+                                e.target.value === '' ? undefined : e.target.value
                               )}
                               className="w-full px-4 py-2 border-2 border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-colors"
                             >
                               <option value="">-- Válassz --</option>
                               {rightItems.map((rightItem, rightIdx) => (
-                                <option key={rightIdx} value={rightIdx}>
+                                <option key={rightIdx} value={rightItem}>
                                   {rightItem}
                                 </option>
                               ))}

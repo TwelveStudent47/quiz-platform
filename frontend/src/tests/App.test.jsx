@@ -1,0 +1,166 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import App from '../App';
+import AIQuizGenerator from '../components/ai/AIQuizGenerator';
+import { mockApi, dbQuestion, knownBug } from './testUtils';
+
+const user = { id: 1, name: 'Kiss Anna', preferences: { showTopicStats: false } };
+const quiz = { id: 5, title: 'Biológia', topic: 'Sejtek', question_count: '1', created_at: '2026-01-01T00:00:00Z' };
+const attempt = {
+  id: 9, quiz_id: 5, quiz_title: 'Biológia', score: 1, total_points: 2, percentage: '50.00',
+  time_spent: 65, completed_at: '2026-01-02T00:00:00Z'
+};
+const routes = {
+  'GET /auth/user': user,
+  'GET /api/quizzes': [quiz],
+  'GET /api/history': [attempt],
+  'GET /api/ai/usage': { plan: 'free', quota_limit: 3, quota_used: 1, remaining: 2, reset_date: '2026-02-01' }
+};
+
+async function openApp(extra = {}) {
+  const api = mockApi({ ...routes, ...extra });
+  render(<App />);
+  await screen.findByText('Legutóbbi Eredmények');
+  await screen.findByTitle('Teszt törlése');
+  return api;
+}
+
+test('belépés nélkül a bejelentkezőoldal jelenik meg', async () => {
+  const api = mockApi({});
+  render(<App />);
+  expect(await screen.findByText(/Belépés Google Fiókkal/)).toBeInTheDocument();
+  expect(api.find('GET', '/api/quizzes')).toBeUndefined();
+});
+
+test('kezdőlap: kvízek és eredmények', async () => {
+  await openApp();
+  expect(screen.getByText('50%')).toBeInTheDocument();
+  expect(screen.getByText('1/2 pont')).toBeInTheDocument();
+  expect(screen.getAllByText('Kiss Anna').length).toBeGreaterThan(0);
+});
+
+test('keresés', async () => {
+  const api = await openApp();
+  fireEvent.change(screen.getByPlaceholderText(/Keresés címre/), { target: { value: 'bio' } });
+  await waitFor(() => expect(api.find('GET', '/api/quizzes?search=bio')).toBeTruthy());
+});
+
+test('törlés csak megerősítés után', async () => {
+  const api = await openApp({ 'DELETE /api/quizzes/5': { success: true } });
+  window.confirm = jest.fn(() => false);
+  fireEvent.click(screen.getByTitle('Teszt törlése'));
+  expect(api.find('DELETE', '/api/quizzes/5')).toBeUndefined();
+  window.confirm = jest.fn(() => true);
+  fireEvent.click(screen.getByTitle('Teszt törlése'));
+  await waitFor(() => expect(screen.queryByTitle('Teszt törlése')).toBeNull());
+  expect(api.find('DELETE', '/api/quizzes/5')).toBeTruthy();
+});
+
+test('kvíz indítása a kezdőlapról', async () => {
+  await openApp({ 'GET /api/quizzes/5/play': { quiz, questions: [dbQuestion(1, 'essay', {})] } });
+  fireEvent.click(screen.getByTitle('Teszt törlése').closest('.group, [class*=cursor-pointer]'));
+  expect(await screen.findByText('Beküldés')).toBeInTheDocument();
+});
+
+test('eredmény visszanézése', async () => {
+  await openApp({ 'GET /api/attempts/9': {
+    ...attempt, answers: { 1: true }, questions: [dbQuestion(1, 'true_false', { correctAnswer: true }, { question_text: 'A sejt él?' })]
+  } });
+  fireEvent.click(screen.getByText('Visszanézés'));
+  expect(await screen.findByText('A sejt él?')).toBeInTheDocument();
+});
+
+test('szerkesztés megnyitása betölti a kvízt', async () => {
+  await openApp({ 'GET /api/quizzes/5': { quiz, questions: [dbQuestion(1, 'essay', {})] } });
+  fireEvent.click(screen.getByTitle('Teszt szerkesztése'));
+  expect(await screen.findByText('Teszt Szerkesztése')).toBeInTheDocument();
+  expect(await screen.findByDisplayValue('Biológia')).toBeInTheDocument();
+});
+
+test('összes teszt és összes eredmény nézet', async () => {
+  await openApp();
+  fireEvent.click(screen.getByText('Összes Teszt'));
+  expect(await screen.findByText('1 teszt található')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Vissza'));
+  fireEvent.click(await screen.findByText('Összes Eredmény'));
+  expect(await screen.findByText('1 próbálkozás összesen')).toBeInTheDocument();
+  expect(screen.getByText('👍 Átlagos')).toBeInTheDocument();
+  expect(screen.getByText('1:05')).toBeInTheDocument();
+});
+
+test('témaköri statisztika bekapcsolása és mentése', async () => {
+  const api = await openApp({
+    'PUT /api/user/preferences': { success: true },
+    'GET /api/stats/topics': [{ topic: 'Genetika', attempt_count: 2, avg_percentage: 55, best_percentage: 80 }]
+  });
+  fireEvent.click(document.querySelector('.lucide-settings').closest('button'));
+  fireEvent.click(await screen.findByRole('checkbox'));
+  expect(await screen.findByText('Genetika')).toBeInTheDocument();
+  expect(api.find('PUT', '/api/user/preferences').body).toEqual({ preferences: { showTopicStats: true } });
+});
+
+describe('feltöltés', () => {
+  const pick = async name => {
+    fireEvent.click(screen.getAllByText('Feltöltés')[0]);
+    await screen.findByText('Teszt Feltöltése');
+    fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [new File(['x'], name)] } });
+  };
+  test('JSON mentése', async () => {
+    const api = await openApp({ 'POST /api/upload': { success: true } });
+    await pick('kviz.json');
+    expect(screen.queryByText('Betöltés Szerkesztőbe')).toBeNull();
+    fireEvent.click(screen.getByText('Feltöltés és Mentés'));
+    expect(await screen.findByText('Legutóbbi Eredmények')).toBeInTheDocument();
+    expect(api.find('POST', '/api/upload').body.get('file').name).toBe('kviz.json');
+  });
+  test('Moodle XML betöltése a szerkesztőbe', async () => {
+    await openApp({ 'POST /api/parse-xml': {
+      title: 'Importált', topic: '', description: '', timeLimit: null, questions: [{ type: 'essay', text: 'Fejtsd ki', data: {} }]
+    } });
+    await pick('moodle.xml');
+    fireEvent.click(screen.getByText('Betöltés Szerkesztőbe'));
+    expect(await screen.findByDisplayValue('Importált')).toBeInTheDocument();
+    expect(screen.getByText('Fejtsd ki')).toBeInTheDocument();
+  });
+});
+
+describe('AI-generálás', () => {
+  const setup = reply => {
+    const api = mockApi({ ...routes, 'POST /api/ai/generate-quiz': reply });
+    const onGenerate = jest.fn();
+    render(<AIQuizGenerator onGenerate={onGenerate} onClose={() => {}} />);
+    fireEvent.change(screen.getByPlaceholderText(/pl. JavaScript/), { target: { value: 'Bolygók' } });
+    return { api, onGenerate, start: () => fireEvent.click(screen.getByText('Teszt Generálása')) };
+  };
+  test('a beállításokat elküldi, a kérdéseket továbbadja', async () => {
+    const data = { title: 'AI', questions: [{ type: 'essay', text: 'K', data: {} }] };
+    const { api, onGenerate, start } = setup(data);
+    fireEvent.click(screen.getByText(/Nehéz$/));
+    fireEvent.click(screen.getByLabelText('Számos'));
+    start();
+    await waitFor(() => expect(onGenerate).toHaveBeenCalledWith(data), { timeout: 2000 });
+    expect(api.find('POST', '/api/ai/generate-quiz').body).toMatchObject({
+      topic: 'Bolygók', questionCount: 10, difficulty: 'hard',
+      questionTypes: ['single_choice', 'multiple_choice', 'true_false', 'numeric']
+    });
+  });
+  test('kérdéstípus nélkül nem indul el', () => {
+    const { api, start } = setup({});
+    ['Egy válaszos', 'Több válaszos', 'Igaz/Hamis'].forEach(l => fireEvent.click(screen.getByLabelText(l)));
+    start();
+    expect(window.alert).toHaveBeenCalledWith('Válassz ki legalább egy kérdés típust!');
+    expect(api.find('POST', '/api/ai/generate-quiz')).toBeUndefined();
+  });
+  test('hibánál üzenetet mutat, és újra próbálható', async () => {
+    const { onGenerate, start } = setup({ __status: 500 });
+    start();
+    await waitFor(() => expect(window.alert).toHaveBeenCalled());
+    expect(onGenerate).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText('Teszt Generálása')).toBeEnabled());
+  });
+  knownBug('elfogyott kvótánál a kvótáról szóló üzenet jelenik meg', async () => {
+    const { start } = setup({ __status: 429, error: 'AI Quota Exceeded', message: 'Elérted a havi 3 ingyenes AI teszt limitet.' });
+    start();
+    await waitFor(() => expect(window.alert).toHaveBeenCalled());
+    expect(window.alert.mock.calls[0][0]).toMatch(/^⚠️ Elérted a havi/);
+  });
+});

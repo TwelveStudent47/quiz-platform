@@ -39,13 +39,13 @@ const ReviewView = ({ attempt, onClose }) => {
       case 'numeric':
         return Math.abs(parseFloat(userAnswer) - parseFloat(data.correctAnswer)) < 0.01;
       case 'matching': {
-        if (!userAnswer || !data.pairs || !data.correctPairs) return false;
+        if (!userAnswer || !data.pairs) return false;
 
         let allCorrect = true;
 
         data.pairs.forEach((pair, pairIdx) => {
           const userRightIdx = userAnswer[pair.left];
-          const correctRightIdx = data.correctPairs[pairIdx];
+          const correctRightIdx = data.correctPairs?.[pairIdx] ?? pairIdx;
 
           if (userRightIdx === undefined || userRightIdx !== correctRightIdx) {
             allCorrect = false;
@@ -370,7 +370,7 @@ const ReviewView = ({ attempt, onClose }) => {
                             }
                           }
 
-                          const correctRightIdx = data.correctPairs[pairIdx] ?? pairIdx;
+                          const correctRightIdx = data.correctPairs?.[pairIdx] ?? pairIdx;
                           const isPairCorrect = userRightIdx !== undefined && userRightIdx === correctRightIdx;
 
                           const userRightText = userRightIdx !== undefined && data.pairs[userRightIdx]
@@ -422,7 +422,7 @@ const ReviewView = ({ attempt, onClose }) => {
                                   <p className="text-sm text-gray-600 dark:text-gray-400 transition-colors">
                                     Helyes válasz:
                                     <span className="ml-2 font-bold text-green-700 dark:text-green-400">
-                                      {pair.left} → {pair.right}
+                                      {pair.left} → {data.pairs[correctRightIdx]?.right}
                                     </span>
                                   </p>
                                 </div>

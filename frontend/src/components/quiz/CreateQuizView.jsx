@@ -62,6 +62,8 @@ const CreateQuizView = ({ onCreateSuccess, onCancel, editQuiz = null }) => {
     next[editing.index] = question; // új kérdésnél a lista végére kerül
     setField('questions', next);
     setEditing(null);
+    // Az új kérdés a képernyőn kívülre is kerülhet, ezért visszajelzést adunk
+    if (editing.index === questions.length) toast.success(`${next.length}. kérdés hozzáadva`);
   };
 
   const removeQuestion = async (index) => {
@@ -145,9 +147,20 @@ const CreateQuizView = ({ onCreateSuccess, onCancel, editQuiz = null }) => {
     <div className="max-w-4xl mx-auto">
       <Card>
         <CardBody className="p-4 sm:p-6 lg:p-8">
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-800 dark:text-white mb-4 sm:mb-6 transition-colors">
-            {quizId ? 'Teszt szerkesztése' : 'Új teszt'}
-          </h1>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 sm:mb-6">
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-800 dark:text-white transition-colors">
+              {quizId ? 'Teszt szerkesztése' : 'Új teszt'}
+            </h1>
+            <div className="flex gap-1">
+              {questions.length > 0 && (
+                <Button onClick={handleExportMoodleXML} variant="ghost" size="sm" className="gap-2 whitespace-nowrap">
+                  <Download className="w-4 h-4" />
+                  Moodle-export
+                </Button>
+              )}
+              <Button onClick={onCancel} variant="ghost" size="sm">Mégse</Button>
+            </div>
+          </div>
 
           {/* Quiz Info */}
           <div className="mb-6 sm:mb-8 transition-colors">
@@ -263,51 +276,25 @@ const CreateQuizView = ({ onCreateSuccess, onCancel, editQuiz = null }) => {
                     onDelete={() => removeQuestion(idx)}
                   />
                 ))}
-                <button
-                  type="button"
-                  onClick={() => setEditing({ index: questions.length, question: newQuestion() })}
-                  className="w-full p-4 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600 font-medium text-indigo-600 dark:text-indigo-400 hover:border-indigo-500 transition"
-                >
-                  <Plus className="w-5 h-5" />
-                  Új kérdés
-                </button>
               </div>
             )}
           </div>
 
-          {/* Submit Buttons */}
-          <div className="mt-4 sm:mt-6 pt-4 border-t-2 border-gray-200 dark:border-gray-700 transition-colors">
-            <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+          {/* Mindig látható sáv: hosszú kérdéssornál se kelljen görgetni */}
+          <div className="sticky bottom-0 z-30 flex gap-2 sm:gap-3 -mx-4 sm:-mx-6 lg:-mx-8 -mb-4 sm:-mb-6 lg:-mb-8 px-4 sm:px-6 lg:px-8 py-3 rounded-b-xl border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 transition-colors">
+            {questions.length > 0 && (
               <Button
-                onClick={handleSave}
-                disabled={saving}
-                variant="primary"
-                size="lg"
-                className="flex-1 w-full"
-              >
-                {saving ? 'Mentés...' : 'Teszt mentése'}
-              </Button>
-              
-              <Button
-                onClick={handleExportMoodleXML}
+                onClick={() => setEditing({ index: questions.length, question: newQuestion() })}
                 variant="secondary"
-                size="lg"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2"
+                className="flex-1 gap-2 whitespace-nowrap"
               >
-                <Download className="w-4 h-4" />
-                Moodle-export
+                <Plus className="w-5 h-5" />
+                Új kérdés
               </Button>
-              
-              <Button
-                onClick={onCancel}
-                variant="secondary"
-                size="lg"
-                className="w-full sm:w-auto"
-              >
-                Mégse
-              </Button>
-            </div>
-            
+            )}
+            <Button onClick={handleSave} disabled={saving} className="flex-1 whitespace-nowrap">
+              {saving ? 'Mentés...' : 'Teszt mentése'}
+            </Button>
           </div>
         </CardBody>
       </Card>

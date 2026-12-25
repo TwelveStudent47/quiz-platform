@@ -27,8 +27,9 @@ export const CardHeader = ({ children, className = '' }) => (
   </div>
 );
 
-export const CardBody = ({ children, className = '' }) => (
-  <div className={`px-6 py-4 ${className}`}>
+// A megadott className felváltja az alap belső margót (a Tailwind-osztályok sorrendje miatt nem írná felül)
+export const CardBody = ({ children, className = 'px-6 py-4' }) => (
+  <div className={className}>
     {children}
   </div>
 );

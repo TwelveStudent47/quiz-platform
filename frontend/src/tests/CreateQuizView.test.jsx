@@ -54,6 +54,17 @@ test('hiányos kérdéssel nem menthető', async () => {
   expect(api.find('POST', '/api/create-quiz')).toBeUndefined();
 });
 
+test('a második kérdés is felvehető az alsó sávból, a lista végére kerül', async () => {
+  const { save } = setup();
+  type('pl. Másodfokú egyenletek', 'Cím');
+  await addQuestion('Első', 'essay');
+  drawerSave();
+  await addQuestion('Második', 'essay');
+  drawerSave();
+  expect(await screen.findByText('2. kérdés hozzáadva')).toBeInTheDocument();
+  expect((await save()).questions.map(q => q.text)).toEqual(['Első', 'Második']);
+});
+
 test('egy hiányos kérdés is megállítja a mentést, nem marad ki szó nélkül', async () => {
   const { api } = setup({ editQuiz: { isNew: true, quiz: { title: 'X' }, questions: [
     { type: 'essay', text: 'Jó', data: {} }, { type: 'numeric', text: 'Megoldás nélküli', data: {} }

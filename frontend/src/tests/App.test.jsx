@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import App from '../App';
 import AIQuizGenerator from '../components/ai/AIQuizGenerator';
-import { mockApi, dbQuestion, knownBug } from './testUtils';
+import { mockApi, dbQuestion, withToasts } from './testUtils';
 
 const user = { id: 1, name: 'Kiss Anna', preferences: { showTopicStats: false } };
 const quiz = { id: 5, title: 'Biológia', topic: 'Sejtek', question_count: '1', created_at: '2026-01-01T00:00:00Z' };
@@ -42,6 +42,32 @@ test('keresés', async () => {
   const api = await openApp();
   fireEvent.change(screen.getByPlaceholderText(/Keresés címre/), { target: { value: 'bio' } });
   await waitFor(() => expect(api.find('GET', '/api/quizzes?search=bio')).toBeTruthy());
+});
+
+test('a friss, még ki nem töltött teszt is látszik a kezdőlapon, legelöl', async () => {
+  const fresh = { ...quiz, id: 6, title: 'Friss teszt', created_at: '2026-01-03T00:00:00Z' };
+  const older = Array.from({ length: 6 }, (_, i) => ({ ...quiz, id: 10 + i, title: `Régi ${i}`, created_at: `2025-01-0${i + 1}T00:00:00Z` }));
+  mockApi({ ...routes, 'GET /api/quizzes': [...older, quiz, fresh] });
+  render(<App />);
+  await screen.findByText('Friss teszt');
+  const titles = screen.getAllByTitle('Teszt törlése').map(b => b.closest('[class*=cursor-pointer]').querySelector('h3').textContent);
+  expect(titles).toEqual(['Friss teszt', 'Biológia', 'Régi 5', 'Régi 4', 'Régi 3']);
+  fireEvent.change(screen.getByPlaceholderText(/Keresés címre/), { target: { value: 'x' } });
+  await waitFor(() => expect(screen.getAllByTitle('Teszt törlése')).toHaveLength(8));
+});
+
+test('kitöltés után azonnal megnézhetők a válaszok', async () => {
+  const api = await openApp({
+    'GET /api/quizzes/5/play': { quiz, questions: [dbQuestion(1, 'essay', {})] },
+    'POST /api/submit': attempt,
+    'GET /api/attempts/9': { ...attempt, answers: {}, questions: [dbQuestion(1, 'essay', {}, { question_text: 'Visszanézett kérdés' })] }
+  });
+  fireEvent.click(screen.getByTitle('Teszt törlése').closest('[class*=cursor-pointer]'));
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'válasz' } });
+  fireEvent.click(screen.getByText('Beküldés'));
+  fireEvent.click(await screen.findByText('Válaszok megtekintése'));
+  expect(await screen.findByText('Visszanézett kérdés')).toBeInTheDocument();
+  expect(api.calls.filter(c => c.path === '/api/history')).toHaveLength(2);
 });
 
 test('törlés csak megerősítés után', async () => {
@@ -127,7 +153,7 @@ describe('AI-generálás', () => {
   const setup = reply => {
     const api = mockApi({ ...routes, 'POST /api/ai/generate-quiz': reply });
     const onGenerate = jest.fn();
-    render(<AIQuizGenerator onGenerate={onGenerate} onClose={() => {}} />);
+    render(withToasts(<AIQuizGenerator onGenerate={onGenerate} onClose={() => {}} />));
     fireEvent.change(screen.getByPlaceholderText(/pl. JavaScript/), { target: { value: 'Bolygók' } });
     return { api, onGenerate, start: () => fireEvent.click(screen.getByText('Teszt Generálása')) };
   };
@@ -143,24 +169,23 @@ describe('AI-generálás', () => {
       questionTypes: ['single_choice', 'multiple_choice', 'true_false', 'numeric']
     });
   });
-  test('kérdéstípus nélkül nem indul el', () => {
+  test('kérdéstípus nélkül nem indul el', async () => {
     const { api, start } = setup({});
     ['Egy válaszos', 'Több válaszos', 'Igaz/Hamis'].forEach(l => fireEvent.click(screen.getByLabelText(l)));
     start();
-    expect(window.alert).toHaveBeenCalledWith('Válassz ki legalább egy kérdés típust!');
+    expect(await screen.findByText('Válassz ki legalább egy kérdés típust!')).toBeInTheDocument();
     expect(api.find('POST', '/api/ai/generate-quiz')).toBeUndefined();
   });
   test('hibánál üzenetet mutat, és újra próbálható', async () => {
     const { onGenerate, start } = setup({ __status: 500 });
     start();
-    await waitFor(() => expect(window.alert).toHaveBeenCalled());
+    expect(await screen.findByText(/Hiba történt a generálás során/)).toBeInTheDocument();
     expect(onGenerate).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByText('Teszt Generálása')).toBeEnabled());
   });
-  knownBug('elfogyott kvótánál a kvótáról szóló üzenet jelenik meg', async () => {
+  test('elfogyott kvótánál a kvótáról szóló üzenet jelenik meg', async () => {
     const { start } = setup({ __status: 429, error: 'AI Quota Exceeded', message: 'Elérted a havi 3 ingyenes AI teszt limitet.' });
     start();
-    await waitFor(() => expect(window.alert).toHaveBeenCalled());
-    expect(window.alert.mock.calls[0][0]).toMatch(/^⚠️ Elérted a havi/);
+    expect(await screen.findByText(/^Elérted a havi 3 ingyenes/)).toBeInTheDocument();
   });
 });

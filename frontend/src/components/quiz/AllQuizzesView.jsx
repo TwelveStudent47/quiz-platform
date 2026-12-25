@@ -3,6 +3,7 @@ import { BookOpen, Clock, Calendar, User, ArrowLeft, Edit } from 'lucide-react';
 import Card, { CardBody } from '../common/Card';
 import Button from '../common/Button';
 import { quizAPI } from '../../services/api';
+import { toast } from '../../utils/toast';
 
 const AllQuizzesView = ({ onBack, onStartQuiz, onEditQuiz }) => {
   const [allQuizzes, setAllQuizzes] = useState([]);
@@ -19,7 +20,7 @@ const AllQuizzesView = ({ onBack, onStartQuiz, onEditQuiz }) => {
       setAllQuizzes(data);
     } catch (err) {
       console.error('Failed to load quizzes:', err);
-      alert('Hiba történt a tesztek betöltése során');
+      toast.error('Hiba történt a tesztek betöltése során');
     } finally {
       setLoading(false);
     }

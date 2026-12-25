@@ -1,3 +1,5 @@
+import ToastContainer from '../components/common/ToastContainer';
+
 // Ál-backend: a kulcs "METÓDUS /útvonal", az érték a válasz vagy egy (body) => válasz függvény.
 // Hibaválasz: { __status: 500, message: '...' }
 export function mockApi(routes = {}) {
@@ -36,3 +38,6 @@ export function knownBug(name, fn) {
 export const dbQuestion = (id, question_type, question_data, extra = {}) => ({
   id, question_type, question_data, question_text: `${question_type} kérdés`, points: 1, explanation: null, ...extra
 });
+
+// A komponens az értesítésekkel együtt
+export const withToasts = ui => <>{ui}<ToastContainer /></>;

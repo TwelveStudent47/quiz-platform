@@ -1,7 +1,7 @@
 import { Component } from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import QuizView from '../components/quiz/QuizView';
-import { mockApi, dbQuestion } from './testUtils';
+import { mockApi, dbQuestion, withToasts } from './testUtils';
 
 // Az oldal összeomlását elkapja, hogy a teszt ellenőrizni tudja.
 class Boundary extends Component {
@@ -19,14 +19,16 @@ async function setup(questions, { time_limit = null, submit = RESULT } = {}) {
     'POST /api/submit': submit
   });
   const onComplete = jest.fn();
-  render(<Boundary><QuizView quiz={quiz} onComplete={onComplete} /></Boundary>);
+  const onReview = jest.fn();
+  const onSubmitted = jest.fn();
+  render(withToasts(<Boundary><QuizView {...{ quiz, onComplete, onReview, onSubmitted }} /></Boundary>));
   await screen.findByText('Próba');
   const submitted = async () => {
     fireEvent.click(screen.getByText('Beküldés'));
     await waitFor(() => expect(api.find('POST', '/api/submit')).toBeTruthy());
     return api.find('POST', '/api/submit').body.answers;
   };
-  return { api, onComplete, submitted };
+  return { api, onComplete, onReview, onSubmitted, submitted };
 }
 
 afterEach(() => { jest.useRealTimers(); });
@@ -93,12 +95,15 @@ test('lapozás megőrzi a választ; üresen nem küldhető be', async () => {
   Math.random.mockRestore();
 });
 
-test('eredményoldal és visszalépés', async () => {
-  const { submitted, onComplete } = await setup([dbQuestion(1, 'essay', {})]);
+test('eredményoldal: visszanézés és visszalépés', async () => {
+  const { submitted, onComplete, onReview, onSubmitted } = await setup([dbQuestion(1, 'essay', {})]);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'x' } });
   await submitted();
   expect(await screen.findByText('100%')).toBeInTheDocument();
   expect(screen.getByText(/1 perc 5 másodperc/)).toBeInTheDocument();
+  expect(onSubmitted).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByText('Válaszok megtekintése'));
+  expect(onReview).toHaveBeenCalledWith(RESULT);
   fireEvent.click(screen.getByText(/Vissza a Dashboard/));
   expect(onComplete).toHaveBeenCalled();
 });
@@ -107,7 +112,7 @@ test('sikertelen beküldés után a válasz megmarad', async () => {
   const { submitted } = await setup([dbQuestion(1, 'essay', {})], { submit: { __status: 500 } });
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'fontos válasz' } });
   await submitted();
-  await waitFor(() => expect(window.alert).toHaveBeenCalled());
+  expect(await screen.findByRole('alert')).toHaveTextContent('Hiba történt a beküldés során');
   expect(screen.getByRole('textbox')).toHaveValue('fontos válasz');
 });
 

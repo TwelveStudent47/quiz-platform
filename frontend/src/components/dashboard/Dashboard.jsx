@@ -93,6 +93,7 @@ const Dashboard = ({
         <QuizList
           quizzes={quizzes}
           history={history}
+          searchTerm={searchTerm}
           onStartQuiz={onStartQuiz}
           onDeleteQuiz={onDeleteQuiz}
           onEditQuiz={onEditQuiz}

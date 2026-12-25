@@ -7,8 +7,9 @@ import Card, { CardBody } from '../common/Card';
 import Button from '../common/Button';
 import LoadingSpinner from '../common/LoadingSpinner';
 import { API_URL, apiFetch } from '../../utils/constants';
+import { toast } from '../../utils/toast';
 
-const QuizView = ({ quiz, onComplete }) => {
+const QuizView = ({ quiz, onComplete, onSubmitted, onReview }) => {
   const [questions, setQuestions] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState({});
@@ -138,9 +139,10 @@ const QuizView = ({ quiz, onComplete }) => {
       });
 
       setResult(result);
+      onSubmitted?.();
     } catch (err) {
       console.error('Failed to submit:', err);
-      alert('Hiba történt a beküldés során');
+      toast.error('Hiba történt a beküldés során');
     }
   };
 
@@ -253,8 +255,16 @@ const QuizView = ({ quiz, onComplete }) => {
 
               <div className="mt-8 space-y-3">
                 <Button
-                  onClick={onComplete}
+                  onClick={() => onReview(result)}
                   variant="primary"
+                  size="lg"
+                  className="w-full"
+                >
+                  Válaszok megtekintése
+                </Button>
+                <Button
+                  onClick={onComplete}
+                  variant="secondary"
                   size="lg"
                   className="w-full"
                 >

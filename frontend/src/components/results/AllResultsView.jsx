@@ -3,6 +3,7 @@ import { TrendingUp, Eye, ArrowLeft, Trophy, Target, Clock, Calendar } from 'luc
 import Card, { CardBody } from '../common/Card';
 import Button from '../common/Button';
 import { historyAPI } from '../../services/api';
+import { toast } from '../../utils/toast';
 
 const AllResultsView = ({ onBack, onReviewAttempt }) => {
   const [allResults, setAllResults] = useState([]);
@@ -26,7 +27,7 @@ const AllResultsView = ({ onBack, onReviewAttempt }) => {
       calculateStats(data);
     } catch (err) {
       console.error('Failed to load results:', err);
-      alert('Hiba történt az eredmények betöltése során');
+      toast.error('Hiba történt az eredmények betöltése során');
     } finally {
       setLoading(false);
     }

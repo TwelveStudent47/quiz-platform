@@ -12,11 +12,13 @@ import UploadView from './components/upload/UploadView';
 import CreateQuizView from './components/quiz/CreateQuizView';
 import QuizView from './components/quiz/QuizView';
 import ReviewView from './components/quiz/ReviewView';
+import ToastContainer from './components/common/ToastContainer';
 import LoadingSpinner from './components/common/LoadingSpinner';
 import AllQuizzesView from './components/quiz/AllQuizzesView';
 import AllResultsView from './components/results/AllResultsView';
 
 import { API_URL, VIEWS, apiFetch } from './utils/constants';
+import { toast } from './utils/toast';
 
 function AppContent() {
   const { user, loading: authLoading } = useAuth();
@@ -41,6 +43,12 @@ function AppContent() {
     loadQuizzes(term);
   };
 
+  // Mentés után a keresés törlődik, hogy az új teszt biztosan látszódjon
+  const showFreshQuizzes = () => {
+    setSearchTerm('');
+    loadQuizzes();
+  };
+
   const handleStartQuiz = (quiz) => {
     setCurrentQuiz(quiz);
     setView(VIEWS.QUIZ);
@@ -60,17 +68,17 @@ function AppContent() {
       setView(VIEWS.REVIEW);
     } catch (err) {
       console.error('Failed to load attempt for review:', err);
-      alert('Hiba történt az eredmények betöltése során');
+      toast.error('Hiba történt az eredmények betöltése során');
     }
   };
 
   const handleDeleteQuiz = async (quizId) => {
     const success = await deleteQuiz(quizId);
     if (success) {
-      alert('Teszt sikeresen törölve!');
+      toast.success('Teszt sikeresen törölve!');
       loadHistory();
     } else {
-      alert('Hiba történt a törlés során');
+      toast.error('Hiba történt a törlés során');
     }
   };
 
@@ -89,12 +97,12 @@ function AppContent() {
       setView(VIEWS.EDIT);
     } catch (err) {
       console.error('Failed to load quiz for editing:', err);
-      alert('Hiba történt a teszt betöltése során');
+      toast.error('Hiba történt a teszt betöltése során');
     }
   };
 
   const handleUploadSuccess = () => {
-    loadQuizzes();
+    showFreshQuizzes();
     setView(VIEWS.DASHBOARD);
   };
 
@@ -158,7 +166,7 @@ function AppContent() {
           <CreateQuizView
             editQuiz={editQuiz}
             onCreateSuccess={() => {
-              loadQuizzes();
+              showFreshQuizzes();
               setView(VIEWS.DASHBOARD);
               setEditQuiz(null);
             }}
@@ -169,7 +177,7 @@ function AppContent() {
           <CreateQuizView 
             editQuiz={editQuiz} 
             onCreateSuccess={() => {
-              loadQuizzes();
+              showFreshQuizzes();
               setView(VIEWS.DASHBOARD);
               setEditQuiz(null);
             }}
@@ -177,7 +185,12 @@ function AppContent() {
         )}
 
         {view === VIEWS.QUIZ && currentQuiz && (
-          <QuizView quiz={currentQuiz} onComplete={handleQuizComplete} />
+          <QuizView
+            quiz={currentQuiz}
+            onComplete={handleQuizComplete}
+            onSubmitted={loadHistory}
+            onReview={handleReviewAttempt}
+          />
         )}
 
         {view === VIEWS.REVIEW && reviewAttempt && (
@@ -214,6 +227,7 @@ export default function App() {
     <ThemeProvider>
       <AuthProvider>
         <AppContent />
+        <ToastContainer />
       </AuthProvider>
     </ThemeProvider>
   );

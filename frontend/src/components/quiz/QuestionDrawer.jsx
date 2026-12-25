@@ -11,6 +11,8 @@ import EssayEditor from './creator/EssayEditor';
 import MarkdownRenderer from '../common/MarkdownRenderer';
 import Modal from '../common/Modal';
 import MarkdownCheatSheet from '../common/MarkdownCheatSheet';
+import { compressImage } from '../../utils/image';
+import { toast } from '../../utils/toast';
 
 const QuestionDrawer = ({
   isOpen,
@@ -27,8 +29,7 @@ const QuestionDrawer = ({
   toggleMultipleChoice,
   addMatchingPair,
   removeMatchingPair,
-  updateMatchingPair,
-  handleImageUpload
+  updateMatchingPair
 }) => {
   const [localQuestion, setLocalQuestion] = useState(question);
   const [showPreview, setShowPreview] = useState(false);
@@ -55,6 +56,15 @@ const QuestionDrawer = ({
   };
 
   const correctPairOf = (index) => localQuestion.data.correctPairs?.[index] ?? index;
+
+  const handleImageSelect = async (file) => {
+    try {
+      const image = await compressImage(file);
+      setLocalQuestion(prev => ({ ...prev, image }));
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
 
   const handleSave = () => {
     onSave(localQuestion);
@@ -489,15 +499,9 @@ const QuestionDrawer = ({
                     type="file"
                     accept="image/*"
                     onChange={(e) => {
-                      handleImageUpload(questionIndex, e);
-                      // Update local state after upload
-                      const reader = new FileReader();
-                      reader.onloadend = () => {
-                        handleLocalUpdate('image', reader.result);
-                      };
-                      if (e.target.files[0]) {
-                        reader.readAsDataURL(e.target.files[0]);
-                      }
+                      const file = e.target.files[0];
+                      e.target.value = ''; // ugyanaz a fájl újra kiválasztható legyen
+                      if (file) handleImageSelect(file);
                     }}
                     className="hidden"
                   />
@@ -515,7 +519,7 @@ const QuestionDrawer = ({
                 <img
                   src={localQuestion.image}
                   alt="Preview"
-                  className="mt-3 w-full h-32 object-cover rounded-lg border border-gray-200 dark:border-gray-600"
+                  className="mt-3 w-full max-h-64 object-contain rounded-lg border border-gray-200 dark:border-gray-600"
                 />
               )}
             </div>

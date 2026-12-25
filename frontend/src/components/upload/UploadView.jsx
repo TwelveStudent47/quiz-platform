@@ -3,6 +3,7 @@ import { Upload, FileText, FileCode } from 'lucide-react';
 import Card, { CardBody } from '../common/Card';
 import Button from '../common/Button';
 import { API_URL, apiFetch } from '../../utils/constants';
+import { toast } from '../../utils/toast';
 
 const UploadView = ({ onUploadSuccess, onLoadToEditor }) => {
   const [file, setFile] = useState(null);
@@ -14,7 +15,7 @@ const UploadView = ({ onUploadSuccess, onLoadToEditor }) => {
 
   const handleUpload = async () => {
     if (!file) {
-      alert('Kérlek válassz ki egy fájlt!');
+      toast.error('Kérlek válassz ki egy fájlt!');
       return;
     }
 
@@ -30,12 +31,12 @@ const UploadView = ({ onUploadSuccess, onLoadToEditor }) => {
         body: formData
       });
       
-      alert('Teszt sikeresen feltöltve!');
+      toast.success('Teszt sikeresen feltöltve!');
       setFile(null);
       onUploadSuccess();
     } catch (err) {
       console.error('Upload error:', err);
-      alert('Hiba történt a feltöltés során');
+      toast.error('Hiba történt a feltöltés során');
     } finally {
       setUploading(false);
     }
@@ -43,12 +44,12 @@ const UploadView = ({ onUploadSuccess, onLoadToEditor }) => {
   
   const handleLoadToEditor = async () => {
     if (!file) {
-      alert('Kérlek válassz ki egy fájlt!');
+      toast.error('Kérlek válassz ki egy fájlt!');
       return;
     }
 
     if (!file.name.endsWith('.xml')) {
-      alert('Csak Moodle XML fájlokat lehet betölteni a szerkesztőbe!');
+      toast.error('Csak Moodle XML fájlokat lehet betölteni a szerkesztőbe!');
       return;
     }
 
@@ -69,7 +70,7 @@ const UploadView = ({ onUploadSuccess, onLoadToEditor }) => {
       
     } catch (err) {
       console.error('❌ Parse error:', err);
-      alert('Hiba történt a fájl feldolgozása során. Ellenőrizd hogy valid Moodle XML-e!');
+      toast.error('Hiba történt a fájl feldolgozása során. Ellenőrizd hogy valid Moodle XML-e!');
     } finally {
       setUploading(false);
     }

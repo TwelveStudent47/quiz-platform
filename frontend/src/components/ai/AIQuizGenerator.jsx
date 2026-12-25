@@ -6,6 +6,7 @@ import Card, { CardBody } from '../common/Card';
 import Button from '../common/Button';
 import AIUsageIndicator from './AIUsageIndicator';
 import { API_URL, apiFetch } from '../../utils/constants';
+import { toast } from '../../utils/toast';
 
 const AIQuizGenerator = ({ onGenerate, onClose }) => {
   const [topic, setTopic] = useState('');
@@ -41,13 +42,13 @@ const AIQuizGenerator = ({ onGenerate, onClose }) => {
 
   const handleGenerate = async () => {
     if (!topic.trim()) {
-      alert('Kérlek adj meg egy témakört!');
+      toast.error('Kérlek adj meg egy témakört!');
       return;
     }
 
     const enabledTypes = Object.keys(selectedTypes).filter(key => selectedTypes[key]);
     if (enabledTypes.length === 0) {
-      alert('Válassz ki legalább egy kérdés típust!');
+      toast.error('Válassz ki legalább egy kérdés típust!');
       return;
     }
 
@@ -91,19 +92,19 @@ const AIQuizGenerator = ({ onGenerate, onClose }) => {
       console.error('❌ AI Generation error:', err);
       
       // Better error messages
-      let errorMessage = 'Hiba történt a generálás során.';
+      let errorMessage = 'Hiba történt a generálás során. Próbáld újra!';
       
-      if (err.message.includes('AI Quota Exceeded') || err.message.includes('429')) {
-        errorMessage = '⚠️ Elérted a havi 3 ingyenes AI teszt limitet!\n\nA limit minden hónap 1-én nullázódik.';
+      if (err.message.includes('Elérted a havi')) {
+        errorMessage = `${err.message} A keret minden hónap 1-én újraindul.`;
       } else if (err.message.includes('Invalid response format')) {
         errorMessage = 'Az AI válasz formátuma hibás. Próbáld újra!';
       } else if (err.message.includes('No questions generated')) {
         errorMessage = 'Az AI nem tudott kérdéseket generálni. Próbálj más témát!';
-      } else if (err.message.includes('Network')) {
+      } else if (err instanceof TypeError) {
         errorMessage = 'Hálózati hiba. Ellenőrizd az internetkapcsolatot!';
       }
       
-      alert(errorMessage + '\n\nRészletek: ' + err.message);
+      toast.error(errorMessage);
       setGenerationStatus('');
     } finally {
       setIsGenerating(false);

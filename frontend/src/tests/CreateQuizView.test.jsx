@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CreateQuizView from '../components/quiz/CreateQuizView';
-import { mockApi, dbQuestion, knownBug } from './testUtils';
+import { compressImage } from '../utils/image';
+import { mockApi, dbQuestion, knownBug, withToasts } from './testUtils';
 
 const type = (placeholder, value) => fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } });
 const drawerSave = () => fireEvent.click(screen.getByRole('button', { name: 'Mentés' }));
@@ -17,7 +18,7 @@ async function addQuestion(text, questionType) {
 function setup(props = {}, routes = {}) {
   const api = mockApi({ 'POST /api/create-quiz': { success: true, quizId: 1 }, 'PUT /api/quizzes/5': {}, ...routes });
   const onCreateSuccess = jest.fn();
-  render(<CreateQuizView onCreateSuccess={onCreateSuccess} {...props} />);
+  render(withToasts(<CreateQuizView onCreateSuccess={onCreateSuccess} {...props} />));
   const save = async (label = 'Teszt Mentése') => {
     fireEvent.click(screen.getByText(label));
     await waitFor(() => expect(onCreateSuccess).toHaveBeenCalled());
@@ -49,7 +50,7 @@ test('hiányos kérdéssel nem menthető', async () => {
   await addQuestion('Üres válaszok');
   drawerSave();
   fireEvent.click(screen.getByText('Teszt Mentése'));
-  expect(window.alert).toHaveBeenCalledWith('Legalább egy teljes kérdést ki kell tölteni!');
+  expect(await screen.findByText('Legalább egy teljes kérdést ki kell tölteni!')).toBeInTheDocument();
   expect(api.find('POST', '/api/create-quiz')).toBeUndefined();
 });
 
@@ -79,7 +80,7 @@ test('sikertelen mentésnél a szerkesztő nyitva marad, hibaüzenettel', async 
     { 'POST /api/create-quiz': { __status: 500, message: 'Szerverhiba' } }
   );
   fireEvent.click(screen.getByText('Teszt Mentése'));
-  await waitFor(() => expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('Szerverhiba')));
+  expect(await screen.findByText(/Szerverhiba/)).toBeInTheDocument();
   expect(onCreateSuccess).not.toHaveBeenCalled();
 });
 
@@ -93,6 +94,50 @@ test('típusváltás: a több válaszos megőrzi a válaszokat', async () => {
   drawerSave();
   expect((await save()).questions[0]).toMatchObject({
     type: 'multiple_choice', data: { options: ['a', 'b', 'c', 'd'], correctIndices: [0, 3] }
+  });
+});
+
+describe('kép feltöltése', () => {
+  const file = (size, mime = 'image/png') => {
+    const f = new File(['x'], 'kep', { type: mime });
+    Object.defineProperty(f, 'size', { value: size });
+    return f;
+  };
+  const MB = 1024 * 1024;
+
+  test.each([
+    ['túl nagy', file(11 * MB), 'A kép mérete maximum 10 MB lehet!'],
+    ['nem kép', file(10, 'text/plain'), 'Csak képfájlokat tölthetsz fel!']
+  ])('%s fájl nem kerül a kérdésbe', async (_, bad, message) => {
+    setup();
+    await addQuestion('Képes');
+    fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [bad] } });
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByAltText('Preview')).toBeNull();
+  });
+
+  test('a 3 MB-os képet lekicsinyíti, az arányokat megtartja', async () => {
+    const original = global.Image;
+    URL.createObjectURL = () => 'blob:kep';
+    URL.revokeObjectURL = jest.fn();
+    global.Image = class { width = 3200; height = 1800; set src(_) { setTimeout(() => this.onload()); } };
+    const ctx = { fillRect: jest.fn(), drawImage: jest.fn() };
+    jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
+    jest.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,kicsi');
+    try {
+      await expect(compressImage(file(3 * MB))).resolves.toBe('data:image/jpeg;base64,kicsi');
+      expect(ctx.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 800, 450);
+      const { save } = setup();
+      type('JavaScript Alapok', 'Cím');
+      await addQuestion('Képes', 'essay');
+      fireEvent.change(document.querySelector('input[type=file]'), { target: { files: [file(3 * MB)] } });
+      expect(await screen.findByAltText('Preview')).toBeInTheDocument();
+      drawerSave();
+      expect((await save()).questions[0].image).toBe('data:image/jpeg;base64,kicsi');
+    } finally {
+      global.Image = original;
+      jest.restoreAllMocks();
+    }
   });
 });
 

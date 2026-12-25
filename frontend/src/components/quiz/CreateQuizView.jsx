@@ -9,6 +9,7 @@ import AIQuizGenerator from '../ai/AIQuizGenerator';
 import { useQuizzes } from '../../hooks/useQuizzes';
 import { API_URL, apiFetch } from '../../utils/constants';
 import { exportToMoodleXML, downloadMoodleXML } from '../../utils/moodleXMLExport';
+import { toast } from '../../utils/toast';
 
 const CreateQuizView = ({ onCreateSuccess, editQuiz = null }) => {
   const { loading } = useQuizzes();
@@ -115,7 +116,7 @@ const CreateQuizView = ({ onCreateSuccess, editQuiz = null }) => {
     if (questions.length > 1) {
       setQuestions(questions.filter((_, i) => i !== index));
     } else {
-      alert('Legalább egy kérdés szükséges!');
+      toast.error('Legalább egy kérdés szükséges!');
     }
   };
 
@@ -145,78 +146,12 @@ const CreateQuizView = ({ onCreateSuccess, editQuiz = null }) => {
     
     setShowAIGenerator(false);
     
-    alert(`✅ ${aiData.questions.length} kérdés sikeresen generálva! Szerkeszd és mentsd el a tesztet.`);
-  };
-
-  const handleImageUpload = (qIndex, e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    
-    if (!file.type.startsWith('image/')) {
-      alert('Csak képfájlokat tölthetsz fel!');
-      return;
-    }
-    
-    if (file.size > 1 * 1024 * 1024) {
-      alert('A kép mérete maximum 1MB lehet!');
-      return;
-    }
-
-    const reader = new FileReader();
-    
-    reader.onloadend = () => {
-      try {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          let width = img.width;
-          let height = img.height;
-          const maxWidth = 800;
-          const maxHeight = 600;
-          
-          if (width > maxWidth || height > maxHeight) {
-            if (width > height) {
-              height = (height * maxWidth) / width;
-              width = maxWidth;
-            } else {
-              width = (width * maxHeight) / height;
-              height = maxHeight;
-            }
-          }
-          
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          
-          const compressedImage = canvas.toDataURL('image/jpeg', 0.7);
-          
-          const newQuestions = [...questions];
-          newQuestions[qIndex].image = compressedImage;
-          setQuestions(newQuestions);
-        };
-        
-        img.onerror = () => {
-          alert('Hiba történt a kép feldolgozása során');
-        };
-        
-        img.src = reader.result;
-      } catch (err) {
-        console.error('Image upload error:', err);
-        alert('Hiba történt a kép feltöltése során');
-      }
-    };
-    
-    reader.onerror = () => {
-      alert('Hiba történt a kép olvasása során');
-    };
-    
-    reader.readAsDataURL(file);
+    toast.success(`${aiData.questions.length} kérdés sikeresen generálva! Szerkeszd és mentsd el a tesztet.`);
   };
 
   const handleSave = async () => {
     if (!title.trim()) {
-      alert('Kérlek adj meg egy címet!');
+      toast.error('Kérlek adj meg egy címet!');
       return;
     }
 
@@ -245,7 +180,7 @@ const CreateQuizView = ({ onCreateSuccess, editQuiz = null }) => {
     });
 
     if (validQuestions.length === 0) {
-      alert('Legalább egy teljes kérdést ki kell tölteni!');
+      toast.error('Legalább egy teljes kérdést ki kell tölteni!');
       return;
     }
 
@@ -266,7 +201,7 @@ const CreateQuizView = ({ onCreateSuccess, editQuiz = null }) => {
         
         if (!quizId) {
           console.error('❌ Quiz ID not found!', editQuiz);
-          alert('Hiba: Quiz ID hiányzik!');
+          toast.error('Hiba: Quiz ID hiányzik!');
           return;
         }
         
@@ -277,7 +212,7 @@ const CreateQuizView = ({ onCreateSuccess, editQuiz = null }) => {
           body: JSON.stringify(quizData)
         });
 
-        alert('Teszt sikeresen frissítve! 🎉');
+        toast.success('Teszt sikeresen frissítve!');
       } else {
         console.log('💾 Creating new quiz' + (editQuiz?.isNew ? ' (from XML import)' : ''));
         
@@ -287,19 +222,19 @@ const CreateQuizView = ({ onCreateSuccess, editQuiz = null }) => {
           body: JSON.stringify(quizData)
         });
 
-        alert('Teszt sikeresen létrehozva! 🎉');
+        toast.success('Teszt sikeresen létrehozva!');
       }
       
       onCreateSuccess();
     } catch (err) {
       console.error('❌ Save failed:', err);
-      alert(`Hiba történt a teszt ${isUpdate ? 'frissítése' : 'mentése'} során: ${err.message}`);
+      toast.error(`Hiba történt a teszt ${isUpdate ? 'frissítése' : 'mentése'} során: ${err.message}`);
     }
   };
 
   const handleExportMoodleXML = () => {
     if (!title.trim()) {
-      alert('Kérlek adj meg egy címet az exportáláshoz!');
+      toast.error('Kérlek adj meg egy címet az exportáláshoz!');
       return;
     }
 
@@ -324,7 +259,7 @@ const CreateQuizView = ({ onCreateSuccess, editQuiz = null }) => {
     });
 
     if (validQuestions.length === 0) {
-      alert('Legalább egy teljes kérdést ki kell tölteni az exportáláshoz!');
+      toast.error('Legalább egy teljes kérdést ki kell tölteni az exportáláshoz!');
       return;
     }
 
@@ -340,10 +275,10 @@ const CreateQuizView = ({ onCreateSuccess, editQuiz = null }) => {
       const filename = `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_moodle.xml`;
       downloadMoodleXML(xml, filename);
       
-      alert('Moodle XML sikeresen exportálva!');
+      toast.success('Moodle XML sikeresen exportálva!');
     } catch (err) {
       console.error('Export failed:', err);
-      alert('Hiba történt az exportálás során');
+      toast.error('Hiba történt az exportálás során');
     }
   };
 
@@ -539,7 +474,6 @@ const CreateQuizView = ({ onCreateSuccess, editQuiz = null }) => {
           questionIndex={editingIndex}
           onSave={(updatedQuestion) => updateQuestion(editingIndex, updatedQuestion)}
           onDelete={questions.length > 1 ? () => removeQuestion(editingIndex) : null}
-          handleImageUpload={handleImageUpload}
         />
       )}
 

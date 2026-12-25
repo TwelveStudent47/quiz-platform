@@ -3,6 +3,7 @@ import MarkdownRenderer from '../common/MarkdownRenderer';
 import { X, CheckCircle, XCircle } from 'lucide-react';
 import Card, { CardBody } from '../common/Card';
 import Button from '../common/Button';
+import ChoiceReview from './ChoiceReview';
 
 const ReviewView = ({ attempt, onClose }) => {
   const answers = typeof attempt.answers === 'string'
@@ -218,98 +219,21 @@ const ReviewView = ({ attempt, onClose }) => {
                   <div className="ml-9">
                     {/* Single Choice */}
                     {question.question_type === 'single_choice' && (
-                      <div className="space-y-2">
-                        {data.options.map((option, optIdx) => {
-                          const isUserAnswer = userAnswer === optIdx;
-                          const isCorrectAnswer = data.correctIndex === optIdx;
-
-                          return (
-                            <div
-                              key={optIdx}
-                              className={`p-3 rounded-lg transition-colors ${isCorrectAnswer
-                                  ? 'bg-green-100 dark:bg-green-900/30 border-2 border-green-300 dark:border-green-600'
-                                  : isUserAnswer
-                                    ? 'bg-red-100 dark:bg-red-900/30 border-2 border-red-300 dark:border-red-600'
-                                    : 'bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600'
-                                }`}
-                            >
-                              <div className="flex items-center gap-2">
-                                <span className="font-medium text-gray-700 dark:text-gray-300">
-                                  {String.fromCharCode(65 + optIdx)}.
-                                </span>
-                                <span className={`flex-1 transition-colors ${isCorrectAnswer ? 'font-semibold text-green-800 dark:text-green-300' :
-                                    isUserAnswer ? 'font-semibold text-red-800 dark:text-red-300' : 'text-gray-700 dark:text-gray-300'
-                                  }`}>
-                                  {option}
-                                </span>
-                                {isCorrectAnswer && !isUserAnswer && (
-                                  <span className="text-xs bg-green-200 dark:bg-green-800 text-green-800 dark:text-green-200 px-2 py-1 rounded-full font-medium">
-                                    ✓ Helyes válasz
-                                  </span>
-                                )}
-                                {isUserAnswer && !isCorrect && (
-                                  <span className="text-xs bg-red-200 dark:bg-red-800 text-red-800 dark:text-red-200 px-2 py-1 rounded-full font-medium">
-                                    ✗ Te választottad
-                                  </span>
-                                )}
-                                {isUserAnswer && isCorrect && (
-                                  <span className="text-xs bg-green-200 dark:bg-green-800 text-green-800 dark:text-green-200 px-2 py-1 rounded-full font-medium">
-                                    ✓ Te választottad (Helyes!)
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      <ChoiceReview
+                        options={data.options}
+                        selected={Number.isInteger(userAnswer) ? [userAnswer] : []}
+                        correct={[data.correctIndex]}
+                      />
                     )}
 
                     {/* Multiple Choice */}
                     {question.question_type === 'multiple_choice' && (
-                      <div className="space-y-2">
-                        {data.options.map((option, optIdx) => {
-                          const isUserAnswer = (userAnswer || []).includes(optIdx);
-                          const isCorrectAnswer = (data.correctIndices || []).includes(optIdx);
-
-                          return (
-                            <div
-                              key={optIdx}
-                              className={`p-3 rounded-lg transition-colors ${isCorrectAnswer
-                                  ? 'bg-green-100 dark:bg-green-900/30 border-2 border-green-300 dark:border-green-600'
-                                  : isUserAnswer
-                                    ? 'bg-red-100 dark:bg-red-900/30 border-2 border-red-300 dark:border-red-600'
-                                    : 'bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600'
-                                }`}
-                            >
-                              <div className="flex items-center gap-2">
-                                <span className="font-medium text-gray-700 dark:text-gray-300">
-                                  {String.fromCharCode(65 + optIdx)}.
-                                </span>
-                                <span className={`flex-1 transition-colors ${isCorrectAnswer ? 'font-semibold text-green-800 dark:text-green-300' :
-                                    isUserAnswer ? 'font-semibold text-red-800 dark:text-red-300' : 'text-gray-700 dark:text-gray-300'
-                                  }`}>
-                                  {option}
-                                </span>
-                                {isCorrectAnswer && !isUserAnswer && (
-                                  <span className="text-xs bg-green-200 dark:bg-green-800 text-green-800 dark:text-green-200 px-2 py-1 rounded-full font-medium">
-                                    ✓ Helyes
-                                  </span>
-                                )}
-                                {isUserAnswer && !isCorrectAnswer && (
-                                  <span className="text-xs bg-red-200 dark:bg-red-800 text-red-800 dark:text-red-200 px-2 py-1 rounded-full font-medium">
-                                    ✗ Rosszul választva
-                                  </span>
-                                )}
-                                {isUserAnswer && isCorrectAnswer && (
-                                  <span className="text-xs bg-green-200 dark:bg-green-800 text-green-800 dark:text-green-200 px-2 py-1 rounded-full font-medium">
-                                    ✓ Helyesen választva
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      <ChoiceReview
+                        options={data.options}
+                        selected={userAnswer || []}
+                        correct={data.correctIndices || []}
+                        multiple
+                      />
                     )}
 
                     {/* True/False */}
@@ -547,13 +471,13 @@ const ReviewView = ({ attempt, onClose }) => {
                   </div>
 
                   {/* Explanation */}
-                  {question.question_explanation && (
+                  {question.explanation && (
                     <div className="ml-9 mt-4 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg transition-colors">
                       <p className="text-sm font-semibold text-blue-900 dark:text-blue-300 mb-1 transition-colors">
                         💡 Magyarázat:
                       </p>
                       <div className="text-sm text-blue-800 dark:text-blue-400 transition-colors">
-                        <MarkdownRenderer content={question.question_explanation} />
+                        <MarkdownRenderer content={question.explanation} />
                       </div>
                     </div>
                   )}

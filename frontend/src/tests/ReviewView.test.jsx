@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import ReviewView from '../components/quiz/ReviewView';
-import { dbQuestion, knownBug } from './testUtils';
+import { dbQuestion } from './testUtils';
 
 const attempt = (questions, answers) => ({
   id: 1, quiz_title: 'Földrajz', score: 1, total_points: 2, total_questions: questions.length,
@@ -38,7 +38,24 @@ test('minden kérdéstípus megjelenik válasz nélkül is', () => {
   expect(screen.getByText(/helyes: megoldás/)).toBeInTheDocument();
 });
 
-knownBug('a magyarázat megjelenik a visszanézésnél', () => {
+test('egyértelmű, mit jelölt a kitöltő és mi volt a helyes', () => {
+  const single = dbQuestion(1, 'single_choice', { options: ['a', 'b', 'c'], correctIndex: 1 });
+  const multi = dbQuestion(2, 'multiple_choice', { options: ['d', 'e', 'f'], correctIndices: [0, 1] });
+  const labels = () => screen.queryAllByText(/jelölted|választottad|helyes válasz$/).map(el => el.textContent);
+  const show = answers => render(<ReviewView onClose={() => {}} attempt={attempt([single, multi], answers)} />);
+
+  let view = show({ 1: 0, 2: [0, 2] });
+  expect(labels()).toEqual([
+    '✗ Ezt jelölted, helytelen', '✓ Ez a helyes, de nem ezt választottad',
+    '✓ Ezt jelölted, helyes', '✓ Helyes, de nem jelölted be', '✗ Ezt jelölted, helytelen'
+  ]);
+  view.unmount();
+  show({ 1: 1 });
+  expect(labels()).toEqual(['✓ Ezt jelölted, helyes', '✓ Helyes, de nem jelölted be', '✓ Helyes, de nem jelölted be']);
+  expect(screen.getAllByText('Nem jelöltél meg választ.')).toHaveLength(1);
+});
+
+test('a magyarázat megjelenik a visszanézésnél', () => {
   render(<ReviewView onClose={() => {}} attempt={attempt(
     [dbQuestion(1, 'true_false', { correctAnswer: true }, { explanation: 'Mert így van.' })], { 1: true }
   )} />);

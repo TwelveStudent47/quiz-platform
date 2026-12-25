@@ -11,7 +11,6 @@ window.HTMLElement.prototype.scrollIntoView = () => {};
 
 beforeEach(() => {
   localStorage.clear();
-  window.alert = jest.fn();
   window.confirm = jest.fn(() => true);
   // Az alkalmazás sokat naplóz; a teszteredményt ne nyomja el.
   jest.spyOn(console, 'log').mockImplementation(() => {});
